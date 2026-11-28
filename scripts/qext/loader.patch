@@ -1,0 +1,364 @@
+diff --git a/build-ffmpeg.sh b/build-ffmpeg.sh
+index d90a851..575bf0f 100644
+--- a/build-ffmpeg.sh
++++ b/build-ffmpeg.sh
+@@ -62,6 +62,7 @@ cd "$BUILD"
+     --enable-avutil \
+     --enable-nvtegra \
+     --enable-demuxer=mov \
++    --enable-protocol=file \
+     --enable-decoder='h264,aac' \
+     --enable-parser='h264,aac' \
+     --enable-bsf='h264_mp4toannexb,aac_adtstoasc' \
+diff --git a/loader/Makefile b/loader/Makefile
+index 35dd388..79ab9fb 100644
+--- a/loader/Makefile
++++ b/loader/Makefile
+@@ -86,6 +86,7 @@ WA_LIBS := $(LIBNX)/lib/libnx.a
+ # normally below and forced via HOST_NEEDS/hostapi.cpp/QEXT_EXTRA_UNDEF; add
+ # unresolved menu symbols to menu.undef or QEXT_EXTRA_UNDEF to pull them in.
+ LDFLAGS += -Wl,--whole-archive $(WA_LIBS) -Wl,--no-whole-archive
++LDFLAGS += -Wl,--wrap=_malloc_r,--wrap=_calloc_r,--wrap=_realloc_r,--wrap=_memalign_r,--wrap=_free_r,--wrap=_malloc_usable_size_r
+ LDFLAGS += -g $(ARCH) -Wl,-Map,$(notdir $*.map) -Wl,--export-dynamic $(foreach s,$(HOST_NEEDS),-Wl$(comma)-u$(s))
+ 
+ LIBS	:= -ldlink -lnx -lstdc++ -lsupc++ -lm -lz
+diff --git a/loader/src/main.cpp b/loader/src/main.cpp
+index 3322000..fe1e067 100644
+--- a/loader/src/main.cpp
++++ b/loader/src/main.cpp
+@@ -38,8 +38,12 @@ extern "C" {
+ static constexpr size_t kHeapFloor = 60u * 1024u * 1024u; /* 60MB (AppletRequired) */
+ static constexpr size_t kHeapCap = 384u * 1024u * 1024u; /* 384MB (High) */
+ static constexpr size_t kHeapBurst = 440u * 1024u * 1024u; /* 440MB (Burst) */
+-static constexpr size_t kHeapSmall = 1u * 1024 * 1024; /* malloc fallback/small heap */
+-static constexpr size_t kBigAlloc = 0; /* 0 = route all malloc to arena */
++/* Small blocks stay in malloc's own heap and only 64 KB and up go to the arena.
++   Small long-lived allocations (sol2 statics, SDL per-thread error buffers) made
++   while a menu runs would otherwise land anywhere in the arena and pin its top,
++   so it could not shrink for the browser. */
++static constexpr size_t kHeapSmall = 48u * 1024 * 1024; /* malloc's own heap */
++static constexpr size_t kBigAlloc = 64u * 1024; /* 0 = route all malloc to arena */
+ static size_t g_heapSize = 0;
+ extern char *fake_heap_start;
+ extern char *fake_heap_end;
+@@ -56,9 +60,12 @@ static inline bool InArena(void *p)
+ 
+ static Result heap_set_total(size_t target);
+ 
+-static void *ArenaAlloc(size_t n, size_t align)
++/* any: a small block too - the spill once malloc's own heap is full. Without
++   it a menu holding many small things (a Discord store) dies of OOM at 48 MB
++   with the arena half empty. */
++static void *ArenaAlloc(size_t n, size_t align, bool any = false)
+ {
+-    if (n < kBigAlloc || !s_arenaReady || s_arenaEnd == s_arenaStart)
++    if ((!any && n < kBigAlloc) || !s_arenaReady || s_arenaEnd == s_arenaStart)
+         return nullptr;
+     mutexLock(&s_arenaLock);
+     void *p = arena::Alloc(n, align);
+@@ -216,12 +223,11 @@ static unsigned heap_release_arena(FILE *also)
+         if (highest > s_arenaStart)
+             logging::LogLine("[heap] highest live block ends at +%zu KB (top free tail +%zu KB)", (size_t)(highest - s_arenaStart) >> 10, (size_t)(top - s_arenaStart) >> 10);
+     }
+-    /* If the entire arena is free, reset it fast (avoids stale free-list state). */
+-    if (top == s_arenaStart) {
+-        arena::g_free = nullptr;
+-        s_arenaEnd = s_arenaStart;
+-        top = s_arenaEnd;
+-    }
++    /* An entirely free arena is not collapsed to nothing here: that skipped the
++       shrink below (targetEnd clamps to s_arenaEnd), left the kernel heap at full
++       size and the arena at zero, and the next grow to the same size was a no-op,
++       so every big allocation fell into the small heap. TrimEnd already took the
++       top block; the code below gives back what is above the floor. */
+     char *targetEnd = fake_heap_start + (((size_t)(top - fake_heap_start) + 0x1FFFFFu) & ~(size_t)0x1FFFFFu);
+     if (targetEnd < fake_heap_start + kHeapFloor)
+         targetEnd = fake_heap_start + kHeapFloor;
+@@ -337,7 +343,8 @@ extern "C" {
+ void *malloc(size_t n)
+ {
+     void *p = ArenaAlloc(n ? n : 1, 16);
+-    return p ? p : _malloc_r(_REENT, n);
++    if (!p) p = _malloc_r(_REENT, n);
++    return p ? p : ArenaAlloc(n ? n : 1, 16, true);
+ }
+ 
+ void free(void *p)
+@@ -363,13 +370,18 @@ void *calloc(size_t a, size_t b)
+         memset(p, 0, n);
+         return p;
+     }
+-    return _calloc_r(_REENT, a, b);
++    if ((p = _calloc_r(_REENT, a, b)))
++        return p;
++    if ((p = ArenaAlloc(n ? n : 1, 16, true)))
++        memset(p, 0, n);
++    return p;
+ }
+ 
+ void *memalign(size_t align, size_t n)
+ {
+     void *p = ArenaAlloc(n ? n : 1, align);
+-    return p ? p : _memalign_r(_REENT, align, n);
++    if (!p) p = _memalign_r(_REENT, align, n);
++    return p ? p : ArenaAlloc(n ? n : 1, align, true);
+ }
+ 
+ void *aligned_alloc(size_t align, size_t n)
+@@ -390,6 +402,82 @@ int posix_memalign(void **out, size_t align, size_t n)
+     return 0;
+ }
+ 
++/* newlib's own internals (fopen's FILE, printf's dtoa, strdup) call the _r
++   functions directly, past the overrides above, so they need the spill too:
++   linked with --wrap=_malloc_r etc. Without it a full small heap fails the
++   next "%f" in a log line and newlib asserts -> abort -> qlaunch exits. */
++void *__real__malloc_r(struct _reent *, size_t);
++void *__real__realloc_r(struct _reent *, void *, size_t);
++void *__real__memalign_r(struct _reent *, size_t, size_t);
++void __real__free_r(struct _reent *, void *);
++size_t __real__malloc_usable_size_r(struct _reent *, void *);
++
++/* Set while newlib's own realloc/memalign run: they call _malloc_r and then
++   treat the result as a newlib chunk (header, size), so an arena block there
++   is garbage to them. Their wrappers spill afterwards instead. */
++static thread_local bool s_inNewlib = false;
++
++void *__wrap__malloc_r(struct _reent *r, size_t n)
++{
++    void *p = __real__malloc_r(r, n);
++    return p || s_inNewlib ? p : ArenaAlloc(n ? n : 1, 16, true);
++}
++
++void *__wrap__calloc_r(struct _reent *r, size_t a, size_t b)
++{
++    size_t n;
++    if (__builtin_mul_overflow(a, b, &n))
++        return nullptr;
++    /* Not newlib's calloc: it would zero by a chunk header an arena block lacks. */
++    void *p = __wrap__malloc_r(r, n);
++    if (p)
++        memset(p, 0, n);
++    return p;
++}
++
++void *__wrap__memalign_r(struct _reent *r, size_t align, size_t n)
++{
++    s_inNewlib = true;
++    void *p = __real__memalign_r(r, align, n);
++    s_inNewlib = false;
++    return p ? p : ArenaAlloc(n ? n : 1, align, true);
++}
++
++void __wrap__free_r(struct _reent *r, void *p)
++{
++    if (InArena(p)) {
++        mutexLock(&s_arenaLock);
++        arena::Release(p);
++        mutexUnlock(&s_arenaLock);
++        return;
++    }
++    __real__free_r(r, p);
++}
++
++size_t __wrap__malloc_usable_size_r(struct _reent *r, void *p)
++{
++    return InArena(p) ? arena::Usable(p) : __real__malloc_usable_size_r(r, p);
++}
++
++void *__wrap__realloc_r(struct _reent *r, void *p, size_t n)
++{
++    if (p && InArena(p))
++        return realloc(p, n);   /* the public one handles arena blocks */
++    s_inNewlib = true;
++    void *q = __real__realloc_r(r, p, n);
++    s_inNewlib = false;
++    if (q || !n)
++        return q;
++    if (!(q = ArenaAlloc(n, 16, true)))
++        return nullptr;
++    if (p) {
++        const size_t old = __real__malloc_usable_size_r(r, p);
++        memcpy(q, p, old < n ? old : n);
++        __real__free_r(r, p);
++    }
++    return q;
++}
++
+ size_t malloc_usable_size(void *p)
+ {
+     if (!p)
+@@ -406,8 +494,16 @@ void *realloc(void *p, size_t n)
+         return nullptr;
+     }
+     const size_t old = malloc_usable_size(p);
+-    if (!InArena(p) && !s_arenaReady)
+-        return _realloc_r(_REENT, p, n);
++    if (!InArena(p) && (!s_arenaReady || n < kBigAlloc)) {
++        if (void *q = _realloc_r(_REENT, p, n))
++            return q;
++        void *q = ArenaAlloc(n, 16, true);   /* malloc's heap is full: spill */
++        if (!q)
++            return nullptr;
++        memcpy(q, p, old < n ? old : n);
++        _free_r(_REENT, p);
++        return q;
++    }
+     if (InArena(p) && n <= old)
+         return p;
+     void *q = malloc(n);
+@@ -437,6 +533,10 @@ static bool g_vi = false;
+ static bool g_layerLive = false;
+ static bool g_winLive = false;
+ 
++/* The open display, for a menu that draws layers of its own (opening "Default"
++   again on the same vi session fails). */
++extern "C" ViDisplay *qext_vi_display(void) { return g_vi ? &g_display : nullptr; }
++
+ /* Pointers to dynamic libraries */
+ static void *g_neko;
+ static void *g_sdl;
+@@ -454,6 +554,7 @@ static void (*s_onPowerButton)(void);
+ static void (*s_onOpen)(void);
+ static int (*s_loop)(void);
+ static void (*s_onHomeButton)(void);
++static void (*s_onWake)(int inGame);   /* optional */
+ static bool g_booted;
+ 
+ static void gfx_exit(void)
+@@ -619,6 +720,7 @@ static void menu_unload(void)
+     s_onOpen = nullptr;
+     s_loop = nullptr;
+     s_onHomeButton = nullptr;
++    s_onWake = nullptr;
+ 
+     /* Close dynamic libs */
+     if (g_menu) {
+@@ -804,6 +906,7 @@ static Result boot_step(void)
+             s_onOpen = (void (*)(void))dlsym(g_menu, "onOpen");
+             s_loop = (int (*)(void))dlsym(g_menu, "loop");
+             s_onHomeButton = (void (*)(void))dlsym(g_menu, "onHomeButton");
++            s_onWake = (void (*)(int))dlsym(g_menu, "onWake");
+             if (!s_onBoot || !s_onReload || !s_onShutdown || !s_onPowerButton || !s_onOpen || !s_loop ||
+                 !s_onHomeButton) {
+                 logging::LogLine("[qlaunch-ext] can't load menu symbols");
+@@ -924,6 +1027,10 @@ static void reopen_menu(const char *source)
+                      (unsigned long long)now_ms());
+ }
+ 
++/* Runs while the game is still the thing on screen, so a menu can capture it. */
++static void (*s_beforeHome)(void);
++extern "C" void qext_set_before_home(void (*hook)(void)) { s_beforeHome = hook; }
++
+ static void do_home(const char *source)
+ {
+     logging::LogLine("[qlaunch-ext] Home request (%s) t=%llu", source,
+@@ -934,6 +1041,8 @@ static void do_home(const char *source)
+         return;
+     }
+     if (app::IsActive() && app::HasForeground()) {
++        if (s_beforeHome)
++            s_beforeHome();
+         Result rc = sys::SetForeground();
+         logging::LogLine("[qlaunch-ext] fg request rc=0x%X", rc);
+         if (R_SUCCEEDED(rc)) {
+@@ -951,6 +1060,9 @@ static void do_sleep(const char *source)
+     logging::LogLine("[qlaunch-ext] sleep request (%s) t=%llu", source,
+                      (unsigned long long)now_ms());
+     plugins::PowerAll();
++    /* Lets the menu stop presenting before vi and nvservices power down. */
++    if (g_booted && s_onPowerButton)
++        s_onPowerButton();
+     sys::EnterSleep();
+ }
+ 
+@@ -1042,9 +1154,27 @@ static void pump_applet_messages(void)
+             do_sleep("ae");
+             break;
+         case AppletMessage::FinishedSleepSequence:
++            /* Woken with a game on screen: the system hands us the
++               foreground, but app::HasForeground() still says the game has
++               it, so the menu loop never ran and its last frame sat frozen
++               until HOME. Take it properly; the menu then shows its lock
++               screen and gives the game back (or does at once without one). */
++            if (app::IsActive() && app::HasForeground()) {
++                if (g_booted && s_onWake) {
++                    sys::SetForeground();
++                    reopen_menu("wake");
++                    s_onWake(1);
++                } else {
++                    app::SetForeground();
++                }
++                break;
++            }
+             appletRequestToGetForeground();
+-            if (g_booted)
++            if (g_booted) {
+                 g_menuRefreshPending = true;
++                if (s_onWake)
++                    s_onWake(0);
++            }
+             break;
+         case AppletMessage::RequestToDisplay:
+             if (!g_displayApproved) {
+diff --git a/loader/src/qext.cpp b/loader/src/qext.cpp
+index 68d2662..6b6bb69 100644
+--- a/loader/src/qext.cpp
++++ b/loader/src/qext.cpp
+@@ -113,6 +113,25 @@ extern "C" Result qext_launch_title(u64 tid)
+     return rc;
+ }
+ 
++/* Same as qext_launch_title for a real title, for a menu that picks the user. */
++extern "C" Result qext_launch_title_as(u64 tid, AccountUid uid)
++{
++    if (!tid)
++        return MAKERESULT(Module_Libnx, LibnxError_BadInput);
++    nro::Disarm();
++    if (app::IsActive()) {
++        Result trc = app::Terminate();
++        if (R_FAILED(trc))
++            logging::LogLine("[qext] terminate-before-launch failed (rc=0x%X), continuing", trc);
++    }
++    Result rc = app::Start(tid, false, uid);
++    if (R_SUCCEEDED(rc)) {
++        titles::NoteLaunched(tid);
++        g_launchedTid = tid;
++    }
++    return rc;
++}
++
+ extern "C" Result qext_resume_game(void)
+ {
+     if (!app::IsActive())
+@@ -173,8 +192,9 @@ extern "C" int qext_swkbd_show_ex(const SwkbdOptions *options, char *out, unsign
+         return -1;
+     }
+ 
++    /* Confirmed empty is not cancelled: 0 here, negative above. */
+     if (result[0] == 0)
+-        return -1;
++        return 0;
+ 
+     size_t n = 0;
+     while (n + 1 < cap && result[n]) {
+diff --git a/plugins/ForwarderPlugin/Makefile b/plugins/ForwarderPlugin/Makefile
+index a529992..50a6160 100644
+--- a/plugins/ForwarderPlugin/Makefile
++++ b/plugins/ForwarderPlugin/Makefile
+@@ -4,13 +4,14 @@ SDK := $(TOP)/../../plugins/include
+ MINIINI := $(TOP)/../../extern/miniini
+ 
+ DEVKITPRO ?= /opt/devkitpro
++LIBNX ?= $(DEVKITPRO)/libnx
+ DKA64 := $(DEVKITPRO)/devkitA64
+ CC := $(DKA64)/bin/aarch64-none-elf-gcc
+ CXX := $(DKA64)/bin/aarch64-none-elf-g++
+ PY := python3
+ 
+ ARCH := -march=armv8-a -mtune=cortex-a57 -mtp=soft -fPIC
+-BASEFLAGS := -g -O2 -ffunction-sections -fdata-sections $(ARCH) -D__SWITCH__ -I$(DEVKITPRO)/libnx/include -I$(SDK) -I$(MINIINI) -I$(TOP)/src -DINI_READONLY -DINI_NOBROWSE -DNDEBUG
++BASEFLAGS := -g -O2 -ffunction-sections -fdata-sections $(ARCH) -D__SWITCH__ -I$(LIBNX)/include -I$(SDK) -I$(MINIINI) -I$(TOP)/src -DINI_READONLY -DINI_NOBROWSE -DNDEBUG
+ CFLAGS := $(BASEFLAGS) -fvisibility=hidden
+ 
+ CXXFLAGS := $(BASEFLAGS) -std=gnu++23 -fno-exceptions -fno-rtti -fno-threadsafe-statics -fvisibility=hidden
