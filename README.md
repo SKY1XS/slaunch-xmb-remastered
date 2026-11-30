@@ -68,6 +68,8 @@ Full guide: [docs/INSTALL.md](docs/INSTALL.md) · Building from source: [docs/BU
 
 ---
 
+> **Drifting sticks (hall/TMR replacements)?** Grab the build with [StickGuard NX](https://github.com/SKY1XS/nx-stickguard) built in. It ignores boot drift and real pushes work straight away.
+
 ## Uninstall
 Put your original `menu.dnro` back (or reinstall sLaunch v2.5.2) and restart.
 
