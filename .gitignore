@@ -45,7 +45,7 @@ SdOut-qext/
 projects/sMenu/build-qext/
 slaunch-v*-source.tar.xz
 
-# XMB+ build outputs
+# XMB Remastered build outputs
 projects/sMenu/build-qext/
 extras/quick-settings-overlay/build/
 *.dnro

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the XMB+ HOME menu (projects/sMenu) for qlaunch-ext.
+# Builds the XMB Remastered HOME menu (projects/sMenu) for qlaunch-ext.
 # Output: projects/sMenu/build-qext/sMenu.dnro  ->  install as sdmc:/qlaunch-ext/menus/menu.dnro
 #
 # Required (see docs/BUILDING.md):

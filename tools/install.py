@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Easy installer: copies sLaunch XMB+ onto a Switch SD card (UMS or card reader).
+"""Easy installer: copies sLaunch XMB Remastered onto a Switch SD card (UMS or card reader).
 
 Usage:
     python3 tools/install.py                 # asks for the SD card path
@@ -37,7 +37,7 @@ def main():
         sys.exit(f'{sd} does not look like a Switch SD card (no atmosphere/ folder).')
     if not os.path.isdir(os.path.join(sd, 'qlaunch-ext')):
         sys.exit('sLaunch v2.5.2 is not installed on this card (no qlaunch-ext/). Install it first.')
-    backup = os.path.join(sd, 'backup', 'xmb-plus-' + time.strftime('%Y%m%d-%H%M%S'))
+    backup = os.path.join(sd, 'backup', 'xmb-remastered-' + time.strftime('%Y%m%d-%H%M%S'))
     print(f'Installing to {sd}')
     copy_tree(os.path.join(ROOT, 'sdcard'), sd, backup)
     if extras:

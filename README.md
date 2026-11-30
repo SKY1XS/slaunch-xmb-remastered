@@ -1,4 +1,4 @@
-# sLaunch XMB+
+# sLaunch XMB Remastered
 
 ![version](https://img.shields.io/badge/version-1.0.0-white) ![based on](https://img.shields.io/badge/based%20on-sLaunch%202.5.2-lightgrey) ![layout](https://img.shields.io/badge/layout-XMB%20%2F%20PS3-white) ![license](https://img.shields.io/badge/license-GPLv3-lightgrey)
 
@@ -21,9 +21,9 @@
 
 | Package | What's inside | Get it |
 |---|---|---|
-| **Menu** (most people) | XMB+ HOME menu + panel fonts | [**slaunch-xmb-plus.zip**](https://github.com/SKY1XS/slaunch-xmb-plus/releases/latest/download/slaunch-xmb-plus.zip) |
-| **Complete** | Menu + in-game Quick Settings overlay + Ultrahand with the hold-R3 trigger | [**slaunch-xmb-plus-complete.zip**](https://github.com/SKY1XS/slaunch-xmb-plus/releases/latest/download/slaunch-xmb-plus-complete.zip) |
-| **Drifting sticks?** | Menu with [StickGuard NX](https://github.com/SKY1XS/nx-stickguard) built in | [**xmb-plus-stickguard.zip**](https://github.com/SKY1XS/nx-stickguard/releases/latest/download/xmb-plus-stickguard.zip) |
+| **Menu** (most people) | XMB Remastered HOME menu + panel fonts | [**slaunch-xmb-remastered.zip**](https://github.com/SKY1XS/slaunch-xmb-remastered/releases/latest/download/slaunch-xmb-remastered.zip) |
+| **Complete** | Menu + in-game Quick Settings overlay + Ultrahand with the hold-R3 trigger | [**slaunch-xmb-remastered-complete.zip**](https://github.com/SKY1XS/slaunch-xmb-remastered/releases/latest/download/slaunch-xmb-remastered-complete.zip) |
+| **Drifting sticks?** | Menu with [StickGuard NX](https://github.com/SKY1XS/nx-stickguard) built in | [**xmb-remastered-stickguard.zip**](https://github.com/SKY1XS/nx-stickguard/releases/latest/download/xmb-remastered-stickguard.zip) |
 
 Or browse the files ready to copy: [`sdcard/`](sdcard) (menu) and [`sdcard-extras/`](sdcard-extras) (in-game panel).
 
@@ -50,7 +50,7 @@ Or browse the files ready to copy: [`sdcard/`](sdcard) (menu) and [`sdcard-extra
 SD card root
 ├── qlaunch-ext/
 │   └── menus/
-│       └── menu.dnro            ← the XMB+ HOME menu (replaces sLaunch's)
+│       └── menu.dnro            ← the XMB Remastered HOME menu (replaces sLaunch's)
 ├── slaunch/
 │   └── fonts/
 │       └── qs/

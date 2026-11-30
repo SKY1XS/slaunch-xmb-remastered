@@ -1,6 +1,6 @@
 # In-game Quick Settings overlay
 
-A Tesla overlay that draws the same Quick Settings panel as the XMB+ HOME menu, over any game or app.
+A Tesla overlay that draws the same Quick Settings panel as the XMB Remastered HOME menu, over any game or app.
 
 - Status card (battery + selectable temperature sensor), System Music card (drives the HOME menu's music), Main Volume / Music / Sound Effects / Brightness, Airplane / Wi-Fi / Bluetooth, Sleep / Restart / Power Off / Hekate.
 - Opens on the right side (`sdmc:/config/quick-settings/side` = `R`). Log: `sdmc:/config/quick-settings/log.txt`.

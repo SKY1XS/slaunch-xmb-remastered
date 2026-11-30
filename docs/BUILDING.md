@@ -1,6 +1,6 @@
-# Building sLaunch XMB+
+# Building sLaunch XMB Remastered
 
-This repo is the sLaunch v2.5.2 tree with the XMB+ changes. Only the HOME menu (`projects/sMenu`, built for qlaunch-ext) and `projects/sSystem` (non-blocking power requests) differ from upstream.
+This repo is the sLaunch v2.5.2 tree with the XMB Remastered changes. Only the HOME menu (`projects/sMenu`, built for qlaunch-ext) and `projects/sSystem` (non-blocking power requests) differ from upstream.
 
 ## Toolchain
 - devkitPro (`devkitA64`, `switch-dev`, `switch-curl`, `switch-zlib`, `switch-mbedtls`, `switch-freetype`, `switch-harfbuzz`, `switch-libpng`, `switch-libopus`, `switch-opusfile`, `switch-libogg`, `switch-bzip2`, `switch-cmake`, `switch-pkg-config`) and `uam`.

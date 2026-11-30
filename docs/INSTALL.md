@@ -1,8 +1,8 @@
-# Installing sLaunch XMB+
+# Installing sLaunch XMB Remastered
 
 ## Requirements
 - A modded Switch with **Atmosphère 1.12.x**.
-- **sLaunch v2.5.2** installed and working (it provides the loader, libraries and assets XMB+ runs on).
+- **sLaunch v2.5.2** installed and working (it provides the loader, libraries and assets XMB Remastered runs on).
 - Optional: [Horizon-OC](https://github.com/Horizon-OC/Horizon-OC). The panel uses it for extra temperature sensors and a smoother slide.
 
 ## 1. The menu
@@ -28,7 +28,7 @@ Homebrew opened from the menu runs in **applet mode** (little memory) unless you
 2. Install Ultrahand Overlay 2.6.0 **built with** `extras/ultrahand/r3-quick-settings-trigger.patch` (see [BUILDING.md](BUILDING.md)).
 3. In a game, hold **R3** for about 0.3 s. The panel opens about a second later. It won't open over the HOME menu, which has its own panel on R.
 
-## Files XMB+ creates
+## Files XMB Remastered creates
 | Path | What |
 |---|---|
 | `slaunch/cache/weather.txt`, `weather_loc.txt`, `weather.log` | weather cache and log |
@@ -38,7 +38,7 @@ Homebrew opened from the menu runs in **applet mode** (little memory) unless you
 | `slaunch/cache/qs_music_path.txt`, `qs_durations.txt` | shared with the in-game panel's music card |
 
 ## Mariko tip
-On Mariko/modchip consoles, a payload reboot hangs the console. XMB+ already uses a plain reboot for its Hekate button. For the system's own power menu, set `power_menu_reboot_function = str!normal` in `atmosphere/config/system_settings.ini`.
+On Mariko/modchip consoles, a payload reboot hangs the console. XMB Remastered already uses a plain reboot for its Hekate button. For the system's own power menu, set `power_menu_reboot_function = str!normal` in `atmosphere/config/system_settings.ini`.
 
 ## Troubleshooting
 - **Menu didn't change:** you didn't fully restart.
