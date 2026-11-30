@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.0.0 — build 32 (2026-11-30)
+## v1.0.0 (2026-11-30)
 First public release, based on sLaunch v2.5.2. It's the 32nd build of the menu; see *Development history* below.
 
 ### HOME menu
