@@ -55,3 +55,5 @@ extras/quick-settings-overlay/build/
 dist/
 .DS_Store
 dist/
+!sdcard/qlaunch-ext/menus/menu.dnro
+!sdcard-extras/switch/.overlays/*.ovl

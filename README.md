@@ -1,10 +1,76 @@
 # sLaunch XMB+
 
-![version](https://img.shields.io/badge/version-1.0.0-white) ![based on](https://img.shields.io/badge/based%20on-sLaunch%202.5.2-lightgrey) ![license](https://img.shields.io/badge/license-GPLv3-lightgrey)
+![version](https://img.shields.io/badge/version-1.0.0-white) ![based on](https://img.shields.io/badge/based%20on-sLaunch%202.5.2-lightgrey) ![layout](https://img.shields.io/badge/layout-XMB%20%2F%20PS3-white) ![license](https://img.shields.io/badge/license-GPLv3-lightgrey)
 
-**A PS3-style XMB HOME menu for modded Nintendo Switch consoles.** It's built on top of [sLaunch](https://github.com/etonedemid/slaunch) and adds a Quick Settings panel, live weather, smooth animations and an Apps column. A matching in-game Quick Settings overlay is included too.
+**A PS3-style XMB HOME menu for modded Nintendo Switch consoles.** It adds a Quick Settings panel, live weather, smooth animations and an Apps column, and there's a matching in-game Quick Settings overlay.
 
-> XMB+ is a fork of sLaunch v2.5.2. All the original sLaunch features are still there. This fork adds to the **XMB layout with the PS3 style** and is tuned for it.
+<p align="center">
+  <img src="docs/screenshots/xmb-apps.jpg" width="49%" alt="XMB Apps column">
+  <img src="docs/screenshots/lock-screen.jpg" width="49%" alt="Lock screen with weather">
+</p>
+<p align="center">
+  <img src="docs/screenshots/options.jpg" width="49%" alt="Options menu (X)">
+  <img src="docs/screenshots/xmb-media.jpg" width="49%" alt="XMB Media column">
+</p>
+<p align="center">
+  <img src="docs/screenshots/xmb-settings.jpg" width="62%" alt="XMB Settings column">
+  <img src="docs/screenshots/quick-settings.jpg" width="27%" alt="Quick Settings panel (hold R)">
+</p>
+
+## ⬇️ Download
+
+| Package | What's inside | Get it |
+|---|---|---|
+| **Menu** (most people) | XMB+ HOME menu + panel fonts | [**slaunch-xmb-plus.zip**](https://github.com/SKY1XS/slaunch-xmb-plus/releases/latest/download/slaunch-xmb-plus.zip) |
+| **Complete** | Menu + in-game Quick Settings overlay + Ultrahand with the hold-R3 trigger | [**slaunch-xmb-plus-complete.zip**](https://github.com/SKY1XS/slaunch-xmb-plus/releases/latest/download/slaunch-xmb-plus-complete.zip) |
+| **Drifting sticks?** | Menu with [StickGuard NX](https://github.com/SKY1XS/nx-stickguard) built in | [**xmb-plus-stickguard.zip**](https://github.com/SKY1XS/nx-stickguard/releases/latest/download/xmb-plus-stickguard.zip) |
+
+Or browse the files ready to copy: [`sdcard/`](sdcard) (menu) and [`sdcard-extras/`](sdcard-extras) (in-game panel).
+
+### You also need (install these first)
+| Package | Version | Link |
+|---|---|---|
+| Atmosphère (custom firmware) | 1.12.x | [Atmosphere-NX/Atmosphere](https://github.com/Atmosphere-NX/Atmosphere/releases) |
+| sLaunch (the base this runs on) | **v2.5.2** | [etonedemid/slaunch](https://github.com/etonedemid/slaunch/releases/tag/v2.5.2) |
+| *Optional:* Horizon-OC (extra temperature sensors, smoother panel) | 2.6.x | [Horizon-OC](https://github.com/Horizon-OC/Horizon-OC/releases) |
+| *Optional, Complete package:* nx-ovlloader | 2.0.x | [ppkantorski/nx-ovlloader](https://github.com/ppkantorski/nx-ovlloader/releases) |
+
+## ⚡ Easy install
+
+1. Install Atmosphère and **sLaunch v2.5.2** (above) and boot into CFW once.
+2. Download a package from the table.
+3. Put the SD card in your computer (or use Hekate → Tools → USB Tools → SD Card).
+4. **Unzip it to the root of the SD card** and let it merge and overwrite.
+   *Or run the installer, which backs up your old files first:* `python3 tools/install.py <SD path>` (add `--extras` for the in-game panel).
+5. On the Switch: sLaunch **Theming → Layout → XMB**, and turn on **PS3 style**.
+6. **Fully restart** the console (Power → Restart). The menu only changes after a restart.
+
+### Where the files go
+```
+SD card root
+├── qlaunch-ext/
+│   └── menus/
+│       └── menu.dnro            ← the XMB+ HOME menu (replaces sLaunch's)
+├── slaunch/
+│   └── fonts/
+│       └── qs/
+│           ├── Roboto-Regular.ttf   ← Quick Settings font
+│           └── Roboto-Medium.ttf
+└── switch/                      ← Complete package only
+    └── .overlays/
+        ├── quick-settings.ovl   ← in-game Quick Settings (hold R3)
+        └── ovlmenu.ovl          ← Ultrahand 2.6.0 + R3 trigger (back up yours!)
+```
+Optional: `sdcard/slaunch/config-examples/shortcuts.example.txt` shows how to add homebrew to the **Apps** column ([guide](docs/INSTALL.md#2-apps-column-optional)).
+
+### Controls
+| Where | Button | Does |
+|---|---|---|
+| HOME / lock screen | **Hold R** | Quick Settings panel |
+| HOME | **L / R**, Left / Right | Switch categories (wraps around) |
+| HOME | **X** | Options |
+| In a game (Complete) | **Hold R3** | In-game Quick Settings |
+| Panel | **A** on a slider | Reset it · **B** or **R** closes |
 
 ---
 
@@ -50,23 +116,10 @@
 
 ---
 
-## Install (prebuilt)
-
-**You need:** a modded Switch running Atmosphère 1.12.x and **sLaunch v2.5.2 already installed** ([sLaunch releases](https://github.com/etonedemid/slaunch/releases)).
-
-1. Download `slaunch-xmb-plus-<version>.zip` from [Releases](../../releases).
-2. Copy its contents to the root of your SD card. It contains:
-   - `qlaunch-ext/menus/menu.dnro` (the XMB+ menu)
-   - `slaunch/fonts/qs/Roboto-Regular.ttf`, `Roboto-Medium.ttf` (the panel font)
-3. **Back up** your old `qlaunch-ext/menus/menu.dnro` first if you want to switch back.
-4. In sLaunch, set the layout to **XMB** and turn on **PS3 style**.
-5. **Fully restart** the console. The menu is cached in memory until a restart.
-
-For the Apps column with homebrew shortcuts, see [docs/INSTALL.md](docs/INSTALL.md).
-
-Full guide: [docs/INSTALL.md](docs/INSTALL.md) · Building from source: [docs/BUILDING.md](docs/BUILDING.md) · What changed: [CHANGELOG.md](CHANGELOG.md)
-
----
+## More docs
+- Full install guide, Apps column, Mariko tip, troubleshooting: [docs/INSTALL.md](docs/INSTALL.md)
+- Building from source: [docs/BUILDING.md](docs/BUILDING.md)
+- What changed: [CHANGELOG.md](CHANGELOG.md)
 
 > **Drifting sticks (hall/TMR replacements)?** Grab the build with [StickGuard NX](https://github.com/SKY1XS/nx-stickguard) built in. It ignores boot drift and real pushes work straight away.
 

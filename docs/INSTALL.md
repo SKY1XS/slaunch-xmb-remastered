@@ -18,7 +18,7 @@ YouTube (the official app) and Discord go into **Apps** automatically. To add ho
    ```
    /switch/Switify/Switify.nro	Spotify		Apps	sdmc:/slaunch/icons/apps/spotify.png
    ```
-   (nro path, name, arguments, category, icon). See `sd/slaunch/config/shortcuts.example.txt`.
+   (nro path, name, arguments, category, icon). See `sdcard/slaunch/config-examples/shortcuts.example.txt`.
 3. Restart.
 
 Homebrew opened from the menu runs in **applet mode** (little memory) unless you set a homebrew donor: on a fully installed game, open **Options (X) → More → Use as homebrew donor**. Apps like Switify need this.
