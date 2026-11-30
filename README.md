@@ -1,5 +1,7 @@
 # sLaunch XMB+
 
+![version](https://img.shields.io/badge/version-1.0.0-white) ![build](https://img.shields.io/badge/build-32-white) ![based on](https://img.shields.io/badge/based%20on-sLaunch%202.5.2-lightgrey) ![license](https://img.shields.io/badge/license-GPLv3-lightgrey)
+
 **A PS3-style XMB HOME menu for modded Nintendo Switch consoles.** It's built on top of [sLaunch](https://github.com/etonedemid/slaunch) and adds a Quick Settings panel, live weather, smooth animations and an Apps column. A matching in-game Quick Settings overlay is included too.
 
 > XMB+ is a fork of sLaunch v2.5.2. All the original sLaunch features are still there. This fork adds to the **XMB layout with the PS3 style** and is tuned for it.
