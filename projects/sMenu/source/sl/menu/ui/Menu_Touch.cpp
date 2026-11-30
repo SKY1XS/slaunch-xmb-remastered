@@ -59,6 +59,24 @@ namespace sl::menu::ui {
         if (m_sd_removed) return Action::None;   // frozen: awaiting reboot
         if (m_ota != OtaStep::Off) return Action::None;   // the updater is buttons only
         if (m_boom_state != 0) { if (phase == 0) BoomReassemble(); return Action::None; }
+        // Quick Settings sits over every screen (the lock screen too).
+        if (m_qs_open) return OnTouchQuick(phase, x, y);
+        if (m_qs_closing) return Action::None;
+        // Options (X) in XMB: tap an option to choose it, tap outside to close.
+        if (m_options_open && m_ui_mode == UiMode::XMB && m_dialog == Dialog::None && !Locked()) {
+            if (phase != 2) return Action::None;   // act on release
+            const int W = gfx::Gfx::Width, H = gfx::Gfx::Height;
+            const int n = (int)m_options.size(), pw = 440, px = W - pw, rh = 50, top = 130;
+            const int vis = std::min(n, (H - top - 50) / rh);
+            const int first = n > vis ? std::clamp(m_options_cursor - vis / 2, 0, n - vis) : 0;
+            if (x < px) return DispatchButton(Btn::B, out_app_id);
+            const int k = (y - (top - 6)) / rh;
+            if (y >= top - 6 && k >= 0 && k < vis) {
+                m_options_cursor = first + k;
+                return DispatchButton(Btn::A, out_app_id);
+            }
+            return Action::None;
+        }
         if (Locked()) return phase == 0 && m_locked && !m_lock_hash ? OnButtonLock(Btn::A) : Action::None;   // a tap opens it
 #ifdef SL_QEXT
         // The notification banner sits over every screen: a tap opens its chat.
@@ -417,7 +435,7 @@ namespace sl::menu::ui {
                                 : m_ui_mode == UiMode::NXE    ? NxeColAt(x, y) : XmbColAt(x, y);
                     if (c >= 0) {
                         if (c != m_xmb_col) {
-                            m_xmb_col = c; m_xmb_item = 0; m_xmb_item_scroll = 0.0f;
+                            m_xmb_col = c; m_xmb_item = 0; m_xmb_item_scroll = 0.0f; m_xmb_list_tick = armGetSystemTick();
                             XmbApplyCursor();
                         }
                         m_touching = false; m_touch_widget = -1;

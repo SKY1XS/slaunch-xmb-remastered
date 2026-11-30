@@ -43,6 +43,7 @@ namespace sl::menu::audio {
         // Length of track i in seconds, read from the file's own headers (so
         // the playlist needs no decoder per track) and cached. 0 when unknown.
         double Duration(int i);
+        void WriteDurations();   // every track's length, for the in-game quick settings
         void   Seek(double seconds);                // within the current track
 
         void Next();

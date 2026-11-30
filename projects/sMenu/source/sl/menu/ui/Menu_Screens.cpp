@@ -1140,7 +1140,7 @@ namespace sl::menu::ui {
         return pool[idx]->app_id;
     }
     Menu::Action Menu::OnButtonWelcome(Btn b) {
-        if (b == Btn::A || b == Btn::B || b == Btn::Plus) m_screen = Screen::Main;   // skip
+        if (b == Btn::A || b == Btn::B || b == Btn::Plus) BeginHomeIntro();   // skip: the intro still plays
         return Action::None;
     }
     // Two lines and a rule, centred on the screen: a greeting, the user's name,
@@ -2108,15 +2108,29 @@ namespace sl::menu::ui {
             MarkUpdateSeen();
             if (b == Btn::B || m_dialog_cursor == 1) SetStatus("Update any time from Theming > About");
         }
-        if (b == Btn::B) { m_dialog = Dialog::None; m_pending_launch = 0; return Action::None; }
+        if (b == Btn::B) { m_dialog = Dialog::None; m_pending_launch = 0; m_pending_discord = false; return Action::None; }
         if (b == Btn::A) {
             bool yes = (m_dialog_cursor == 0);
             Dialog which = m_dialog;
             m_dialog = Dialog::None;
-            if (!yes) { m_pending_launch = 0; m_power_confirm = Action::None; return Action::None; }
+            if (!yes) { m_pending_launch = 0; m_pending_discord = false; m_power_confirm = Action::None; return Action::None; }
             if (which == Dialog::ConfirmCloseForLaunch) {
+#ifdef SL_QEXT
+                if (m_pending_discord) {   // close the app, then Discord opens in the menu
+                    m_pending_discord = false;
+                    // Closing the app reloads the menu: leave a note for the next one.
+                    if (FILE *fp = fopen("sdmc:/slaunch/cache/open_discord", "w")) fclose(fp);
+                    OpenDiscord();
+                    return Action::TerminateApp;
+                }
+#endif
                 out_app_id = m_pending_launch;
                 m_pending_launch = 0;
+                if (m_ui_mode == UiMode::XMB && m_launch_tick == 0) {   // same bounce as a direct launch
+                    StartLaunchAnim(Action::LaunchApp, out_app_id);
+                    out_app_id = 0;
+                    return Action::None;
+                }
                 return Action::LaunchApp;
             }
             if (which == Dialog::ConfirmCloseGame) return Action::TerminateApp;

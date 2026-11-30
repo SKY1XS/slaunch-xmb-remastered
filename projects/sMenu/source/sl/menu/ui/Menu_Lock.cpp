@@ -12,6 +12,7 @@
 #include <cstring>
 #include <ctime>
 #include "Menu_Internal.hpp"
+#include <SDL3_ttf/SDL_ttf.h>
 
 namespace sl::menu::ui {
 
@@ -127,6 +128,10 @@ namespace sl::menu::ui {
         if (!open) return Action::None;
         m_locked = false;
         if (m_lock_resume && m_suspended != 0) return Action::ResumeApp;
+        if (m_welcome_enabled && m_screen == Screen::Main) {   // greet like a fresh boot
+            EnterWelcome();
+            if (m_deferred_audio) m_sfx.Play(audio::Sfx::Startup);
+        }
         return Action::None;
     }
 
@@ -189,8 +194,8 @@ namespace sl::menu::ui {
         struct tm tm_now;
         localtime_r(&now, &tm_now);
         char clock[16], date[64], batt[24];
-        strftime(clock, sizeof(clock), "%H:%M", &tm_now);
-        strftime(date, sizeof(date), "%A, %d %B", &tm_now);
+        strftime(clock, sizeof(clock), "%I:%M%p", &tm_now);
+        strftime(date, sizeof(date), "%A, %B %d", &tm_now);
         snprintf(batt, sizeof(batt), sys::Charging() ? "+%lu%%" : "%lu%%", (unsigned long)sys::BatteryPercent());
 
         int markY;   // the passcode marks' row
@@ -206,6 +211,19 @@ namespace sl::menu::ui {
         } else if (L.align == TopRight) {  // the XMB's clock corner, grown
             text(30, W - 70 - width(30, date), 60, L.dim, date);
             text(120, W - 70 - width(120, clock), 96, L.fg, clock);
+            {   // weather centred under the big clock, in the date's font
+                // Placed from the clock's digits as drawn (their measured ink),
+                // a fixed, short gap below them.
+                TTF_Font *cf = m_gfx->Face("@sys", 120);
+                float digitBottom = 96 + 110;
+                if (cf) {
+                    int a, b2, c2, d, e;
+                    const float h = TTF_GetGlyphMetrics(cf, '0', &a, &b2, &c2, &d, &e) ? (float)d : 86.0f;
+                    digitBottom = 96 + m_gfx->InkMid(cf) + h / 2.0f;
+                }
+                const float ccx = W - 70 - width(120, clock) / 2.0f;
+                DrawWeather(ccx, (int)std::lround(digitBottom + 40), m_gfx->Face("@sys", 30), A);
+            }
             text(26, 70, 60, L.dim, batt);
             markY = H / 2 + 120;
         } else {

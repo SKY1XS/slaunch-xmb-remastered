@@ -1,0 +1,40 @@
+--- a/lib/libultrahand/libtesla/include/tesla.hpp	2026-11-30 01:24:52
++++ b/lib/libultrahand/libtesla/include/tesla.hpp	2026-11-29 04:03:23
+@@ -19052,6 +19052,37 @@
+                         }
+                     }
+ 
++                    #if IS_LAUNCHER_DIRECTIVE
++                    // Quick Settings in games: hold the right stick button (R3); it is
++                    // on screen about 2 seconds after the press (the game still gets the R3 press itself, but a long
++                    // R3 hold rarely does anything in games, unlike R). Skipped
++                    // while sLaunch's own panel is up.
++                    {
++                        static u64 qsDownAt = 0;
++                        static bool qsFired = false;
++                        const u64 qsNow = armTicksToNs(armGetSystemTick());
++                        const bool r3Held = (shData->keysHeld & HidNpadButton_StickR) != 0;
++                        if (!r3Held) {
++                            qsDownAt = 0;
++                            qsFired = false;
++                        } else {
++                            if (!qsDownAt) qsDownAt = qsNow;
++                            if (!qsFired && !shData->overlayOpen && (qsNow - qsDownAt) >= 300000000ULL) {   // + ~1.2 s to load: on screen in ~1.5 s, like HOME's hold; a quick R3 click (< 0.3 s) is left to the game
++                                qsFired = true;
++                                static const std::string qsPath = "sdmc:/switch/.overlays/quick-settings.ovl";
++                                // Apps only: not while the HOME menu / lock screen is up
++                                // (it writes menu_up while it has the screen; R opens its own panel there).
++                                if (ult::isFile(qsPath) && !ult::isFile("sdmc:/slaunch/cache/qs_open") &&
++                                    !ult::isFile("sdmc:/slaunch/cache/menu_up")) {
++                                    tsl::setNextOverlay(qsPath, "--direct");
++                                    fireLaunch();
++                                    continue;
++                                }
++                            }
++                        }
++                    }
++                    #endif
++
+                     // Check main launch combo first (highest priority)
+                     if ((((shData->keysHeld & tsl::cfg::launchCombo) == tsl::cfg::launchCombo) && shData->keysDown & tsl::cfg::launchCombo)) {
+                         markFeedbackSource(false);   // open / close by buttons

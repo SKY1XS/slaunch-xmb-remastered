@@ -1282,7 +1282,7 @@ namespace sl::menu::ui {
         struct tm tm_now;
         localtime_r(&now, &tm_now);
         char clock[16], batt[24];
-        strftime(clock, sizeof(clock), "%H:%M", &tm_now);
+        strftime(clock, sizeof(clock), "%I:%M%p", &tm_now);
         snprintf(batt, sizeof(batt), sys::Charging() ? "+%lu%%" : "%lu%%", (unsigned long)sys::BatteryPercent());
         const int ty = BladesTitleY();
         int x = right - MWidth(XF_Semi, 18, batt);
@@ -1470,7 +1470,7 @@ namespace sl::menu::ui {
         struct tm tm_now;
         localtime_r(&now, &tm_now);
         char clock[16], batt[24];
-        strftime(clock, sizeof(clock), "%H:%M", &tm_now);
+        strftime(clock, sizeof(clock), "%I:%M%p", &tm_now);
         snprintf(batt, sizeof(batt), sys::Charging() ? "+%lu%%" : "%lu%%", (unsigned long)sys::BatteryPercent());
         int x = W - 60 - MWidth(XF_Semi, 18, batt);
         MText(XF_Semi, 18, x, 40, ink, batt);
@@ -1724,7 +1724,7 @@ namespace sl::menu::ui {
                 struct tm tm_now;
                 localtime_r(&now, &tm_now);
                 char clock[16], batt[24];
-                strftime(clock, sizeof(clock), "%H:%M", &tm_now);
+                strftime(clock, sizeof(clock), "%I:%M%p", &tm_now);
                 snprintf(batt, sizeof(batt), sys::Charging() ? "+%lu%%" : "%lu%%", (unsigned long)sys::BatteryPercent());
                 MText(XF_Semi, 17, gx + gw - 12 - MWidth(XF_Semi, 17, clock), gy + 4, WithAlpha(kWhite, A), clock);
                 // The gamer picture: the account's own, or a plain figure without one.

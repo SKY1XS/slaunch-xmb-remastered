@@ -511,8 +511,23 @@ namespace sl::menu::audio {
         fprintf(fp, "shuffle=%d\n", m_shuffle ? 1 : 0);
         fprintf(fp, "repeat=%d\n",  (int)m_repeat);
         fprintf(fp, "pos=%.2f\n",   m_pos);
-        if (!m_tracks.empty() && m_index >= 0 && m_index < (int)m_tracks.size())
+        if (!m_tracks.empty() && m_index >= 0 && m_index < (int)m_tracks.size()) {
             fprintf(fp, "track=%s\n", BaseName(m_tracks[m_index]).c_str());
+            fprintf(fp, "dur=%.2f\n", Duration(m_index));   // for the in-game quick settings
+        }
+        fclose(fp);
+        // Tell the in-game quick settings overlay where this account's files are.
+        if (FILE *pp = fopen("sdmc:/slaunch/cache/qs_music_path.txt", "w")) {
+            fprintf(pp, "%s\n", StatePath().c_str());
+            fclose(pp);
+        }
+    }
+
+    void Music::WriteDurations() {
+        FILE *fp = fopen("sdmc:/slaunch/cache/qs_durations.txt", "w");
+        if (!fp) return;
+        for (int i = 0; i < (int)m_tracks.size(); i++)
+            fprintf(fp, "%s\t%.2f\n", BaseName(m_tracks[i]).c_str(), Duration(i));
         fclose(fp);
     }
 

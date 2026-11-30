@@ -186,7 +186,7 @@ namespace sl::menu::news {
             struct tm tmv {};
             if (!localtime_r(&t, &tmv)) return std::string();
             char buf[16];
-            strftime(buf, sizeof(buf), "%d %b", &tmv);
+            strftime(buf, sizeof(buf), "%b %d", &tmv);
             // Leading zero on the day looks wrong next to a two-digit one.
             return (buf[0] == '0') ? std::string(buf + 1) : std::string(buf);
         }

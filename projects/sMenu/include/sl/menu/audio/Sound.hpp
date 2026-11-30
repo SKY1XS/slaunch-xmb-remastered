@@ -41,6 +41,7 @@ namespace sl::menu::audio {
         // track of its own, and frees the clip played before. No-op if audio is off.
         void PlayClip(const char *path);
         void SetVolume(int vol);    // 0..100
+        int  Volume() const { return m_volume; }
 
     private:
         bool  m_ok = false;

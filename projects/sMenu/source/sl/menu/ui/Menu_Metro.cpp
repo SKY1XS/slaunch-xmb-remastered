@@ -586,7 +586,7 @@ namespace sl::menu::ui {
         char line[48];
         const u32 charge = sys::BatteryPercent();
         char clock[16];
-        strftime(clock, sizeof(clock), "%H:%M", &tm_now);
+        strftime(clock, sizeof(clock), "%I:%M%p", &tm_now);
         snprintf(line, sizeof(line), "%s   %lu%%", clock, (unsigned long)charge);
         const int lw = MWidth(MF_Semi, 17, line);
         MText(MF_Semi, 17, ax - 12 - lw, ay + 31, Fade(m_mt_fg, 190), line);
@@ -1159,7 +1159,7 @@ namespace sl::menu::ui {
             struct tm tm_now;
             localtime_r(&now, &tm_now);
             char clock[16];
-            strftime(clock, sizeof(clock), "%H:%M", &tm_now);
+            strftime(clock, sizeof(clock), "%I:%M%p", &tm_now);
             const int cw = MWidth(MF_Semi, 30, clock);
             MText(MF_Semi, 30, PX + PW - 24 - cw, PY - 62, Fade(kMtWhite, a), clock);
         }

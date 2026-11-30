@@ -7,6 +7,8 @@
 #include <switch.h>
 #include <SDL3/SDL.h>
 #include <atomic>
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <cstdio>
 #include <cstdarg>
@@ -92,6 +94,7 @@ static u64 BootMs() {
     if (!g_BootTick0) return 0;
     return (armGetSystemTick() - g_BootTick0) * 1000 / armGetSystemTickFreq();
 }
+
 
 static void BootLog(const char *fmt, ...) {
     mkdir("sdmc:/slaunch", 0777);
@@ -459,7 +462,10 @@ static void OnSleepRequested() {
     menu::qext::toast::Hold();   // a pop-up over a game draws on a thread of its own
 #endif
 }
-static void OnSleepFinished()  { if (g_Asleep) BootLog("applet: woke up, presenting again"); g_Asleep = false; }
+static void OnSleepFinished()  {
+    if (g_Asleep) BootLog("applet: woke up, presenting again");
+    g_Asleep = false;
+}
 static void OnAppletHook(AppletHookType hook, void *) {
     if (hook == AppletHookType_OnResume) {
         if (g_Asleep && g_UI) g_UI->Lock(false);   // woke with the menu up
@@ -553,9 +559,13 @@ static void RecordLaunch(u64 program_id, const char *nro) {
 // stops calling loop() until the menu is back.
 #ifdef SL_QEXT
 static bool g_Suspended = false;
+static bool g_MenuUpWritten = false;   // sdmc:/slaunch/cache/menu_up exists (the menu has the screen)
 static void HandOff(u64 game = 0) {
     if (g_Suspended) return;
     g_Suspended = true;
+    remove("sdmc:/slaunch/cache/menu_up");   // an app has the screen: the in-game R3 panel may open
+    g_MenuUpWritten = false;
+    if (g_UI) g_UI->QuickEndBoost();   // the app runs at its own clocks
     // Its threads would run on the game's cores: all of it stops, except the
     // gateway when a game's Rich Presence has to stay up.
     if (g_UI) g_UI->DiscordSuspend(game);
@@ -631,8 +641,9 @@ static void DispatchAction(Menu::Action action, u64 launch_id,
         case Menu::Action::PowerReboot:      menu::smi::PowerReboot();      HandOff(); break;
         case Menu::Action::PowerShutdown:    menu::smi::PowerShutdown();    HandOff(); break;
         case Menu::Action::PowerPayload:
+            // On success the console reboots out from under us; on failure the
+            // menu must stay up to show why (handing off here froze the screen).
             menu::smi::RebootToPayload(g_UI->PayloadPath().c_str());
-            HandOff();
             break;
         case Menu::Action::FinishSetup:
             MarkSetupDone();
@@ -946,8 +957,16 @@ static void MenuFrame() {
         // a still finger sends no motion, so otherwise a held touch reads as a
         // release each frame and a long-press never accumulates.
         static bool mouse_down = false; static int mouse_x = 0, mouse_y = 0;
+        // Hold R (as long as HOME is held for its menu) opens Quick Settings;
+        // a short press still does what R always did.
+        static bool r_pending = false, r_fired = false; static u64 r_down = 0;
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_EVENT_JOYSTICK_BUTTON_UP && TranslateButton(ev.jbutton.button) == Btn::R) {
+                if (r_pending && !r_fired) { u64 rl = 0; run(ui.OnButton(Btn::R, rl), rl); }
+                r_pending = false; r_fired = false;
+                continue;
+            }
             if (ev.type == SDL_EVENT_QUIT) { g_Running = false; continue; }
             if (ev.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN) {
                 OnSleepFinished();   // a button press means we are awake
@@ -964,6 +983,11 @@ static void MenuFrame() {
                 if (b == Btn::None || b == Btn::Up || b == Btn::Down ||
                     b == Btn::Left || b == Btn::Right)
                     continue;
+                if (b == Btn::R && !ui.QuickIsOpen()) {
+                    r_pending = true; r_fired = false; r_down = armGetSystemTick();
+                    ui.QuickPrewarm();   // the panel loads while R is held
+                    continue;
+                }
                 u64 launch_id = 0;
                 run(ui.OnButton(b, launch_id), launch_id);
             } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
@@ -973,6 +997,11 @@ static void MenuFrame() {
             } else if (ev.type == SDL_EVENT_MOUSE_MOTION) {
                 mouse_x = ev.motion.x; mouse_y = ev.motion.y;
             }
+        }
+
+        if (r_pending && !r_fired &&
+            (armGetSystemTick() - r_down) * 1000 / armGetSystemTickFreq() >= 500) {
+            r_fired = ui.TryOpenQuick();
         }
 
         // Touch: prefer libnx HID, fall back to the mouse-mapped touch. Coords
@@ -1027,6 +1056,15 @@ static void MenuFrame() {
             bool down  = (hat & SDL_HAT_DOWN)  || ay >  Deadzone || SDL_GetJoystickButton(joy, JOY_DDOWN);
             bool left  = (hat & SDL_HAT_LEFT)  || ax < -Deadzone || SDL_GetJoystickButton(joy, JOY_DLEFT);
             bool right = (hat & SDL_HAT_RIGHT) || ax >  Deadzone || SDL_GetJoystickButton(joy, JOY_DRIGHT);
+            // The right stick navigates like the left one (except where a layout
+            // uses it as an analogue look-around).
+            if (!ui.UsesRightStick()) {
+                const Sint16 nrx = SDL_GetJoystickAxis(joy, 2), nry = SDL_GetJoystickAxis(joy, 3);
+                up    = up    || nry < -Deadzone;
+                down  = down  || nry >  Deadzone;
+                left  = left  || nrx < -Deadzone;
+                right = right || nrx >  Deadzone;
+            }
             dir_v = up ? -1 : down ? 1 : 0;
             dir_h = left ? -1 : right ? 1 : 0;
 
@@ -1108,6 +1146,9 @@ static void MenuFrame() {
 }
 
 static void MenuShutdown() {
+    remove("sdmc:/slaunch/cache/menu_up");
+    if (g_UI) g_UI->QuickEndBoost();
+    g_MenuUpWritten = false;
     if (!g_Run) return;
     MenuRun &r = *g_Run;
     // Let go of USB before handing off: whatever runs next (homebrew like DBI
@@ -1153,31 +1194,36 @@ static void GrowHeap() {
 extern "C" void __libnx_init_time(void);
 extern "C" void qext_set_before_home(void (*hook)(void));
 
-// The game's last frame, for Metro's Guide, written beside the path and renamed in
-// so it is never half there. Only while the menu keeps the flag file, since the
-// capture costs the HOME press its time.
+// The game's last frame, taken as HOME is pressed (the game is still on
+// screen). Kept in memory for the HOME fade (the menu starts on this picture
+// and melts it into the menu); also written to the SD for Metro's Guide when
+// the menu keeps the flag file.
+static u8 *g_shot = nullptr;
+static u64 g_shot_size = 0;
+static bool g_shot_ok = false;
 static void CaptureHomeFrame() {
     remove(smi::HomeFramePath);
-    struct stat st;
-    if (stat(smi::HomeFrameFlag, &st) != 0) return;
+    g_shot_ok = false;
     constexpr size_t kMax = 0x80000;   // what the system's own capture uses
-    u8 *buf = (u8 *)malloc(kMax);
-    if (!buf) return;
+    if (!g_shot) g_shot = (u8 *)malloc(kMax);
+    if (!g_shot) return;
     u64 size = 0;
     Result rc = capsscInitialize();
     if (R_SUCCEEDED(rc)) {
-        rc = capsscCaptureJpegScreenShot(&size, buf, kMax, ViLayerStack_Screenshot, 100'000'000);
+        rc = capsscCaptureJpegScreenShot(&size, g_shot, kMax, ViLayerStack_Screenshot, 100'000'000);
         capsscExit();
     }
-    if (R_SUCCEEDED(rc) && size > 0 && size <= kMax) {
-        static constexpr const char *Tmp = "sdmc:/slaunch/cache/home_frame.tmp";
-        if (FILE *fp = fopen(Tmp, "wb")) {
-            bool ok = fwrite(buf, 1, size, fp) == size;
-            ok = (fclose(fp) == 0) && ok;
-            if (!ok || rename(Tmp, smi::HomeFramePath) != 0) remove(Tmp);
-        }
+    if (R_FAILED(rc) || size == 0 || size > kMax) return;
+    g_shot_size = size;
+    g_shot_ok = true;
+    struct stat st;
+    if (stat(smi::HomeFrameFlag, &st) != 0) return;
+    static constexpr const char *Tmp = "sdmc:/slaunch/cache/home_frame.tmp";
+    if (FILE *fp = fopen(Tmp, "wb")) {
+        bool ok = fwrite(g_shot, 1, size, fp) == size;
+        ok = (fclose(fp) == 0) && ok;
+        if (!ok || rename(Tmp, smi::HomeFramePath) != 0) remove(Tmp);
     }
-    free(buf);
 }
 
 // The browser does not fit in the applet pool next to the menu, and the album,
@@ -1235,6 +1281,11 @@ int loop(void) {
         if (g_UI->UsbTransfer()) menu::usb::MtpStart();
         if (MIX_Mixer *m = menu::audio::Mixer()) MIX_ResumeAllTracks(m);
     }
+    // The menu (home or lock screen) is on screen: the in-game R3 panel stands down.
+    if (!g_MenuUpWritten) {
+        g_MenuUpWritten = true;
+        if (FILE *f = fopen("sdmc:/slaunch/cache/menu_up", "w")) fclose(f);
+    }
     MenuFrame();
     if (menu::qext::WantsUnload()) {
         UnloadForApplet();
@@ -1275,6 +1326,7 @@ void onPowerButton(void) { OnSleepRequested(); }
 
 // Back from a game, an applet or sleep.
 void onOpen(void) {
+    const bool from_sleep = g_Asleep;
     OnSleepFinished();   // the loader has just refreshed its titles; MenuFrame sees any change
     // Asked for while a game had the screen: sSystem ignores that case too, and
     // restarting the moment the user comes back would be a surprise.
@@ -1286,6 +1338,24 @@ void onOpen(void) {
     if (g_Run->has_suspended) g_UI->SetSuspendedApp(g_Run->suspended_id);
     else                      g_UI->ClearSuspendedApp();
     g_UI->ShowPendingError();
+    // HOME out of a game: start on the game's own last frame (captured as HOME
+    // was pressed) and melt it into the menu - no black in between. Anything
+    // else (an applet, no picture) eases in from black instead.
+    bool shot = false;
+    if (!from_sleep && g_Run->has_suspended) {
+        if (g_shot_ok) shot = g_UI->SetHomeShotJpeg(g_shot, g_shot_size);
+        if (!shot) {   // the system's own copy of the game's last frame
+            constexpr size_t kShot = 1280 * 720 * 4;
+            if (u8 *buf = (u8 *)malloc(kShot)) {
+                bool ok = false;
+                const Result rc = appletGetLastApplicationCaptureImageEx(buf, kShot, &ok);
+                if (R_SUCCEEDED(rc) && ok) shot = g_UI->SetHomeShotRgba(buf);
+                free(buf);
+            }
+        }
+    }
+    g_shot_ok = false;
+    if (!shot) g_UI->FadeInNext();
 }
 
 // Our loader patch calls this after onOpen when the console wakes. inGame: a
@@ -1293,7 +1363,9 @@ void onOpen(void) {
 // straight away with the lock screen off.
 void onWake(int inGame) {
     if (!g_Run) return;
-    if (g_UI->Lock(inGame != 0) || !inGame || !g_Run->has_suspended) return;
+    const bool locked = g_UI->Lock(inGame != 0);
+    if (!locked && !inGame) g_UI->WakeWelcome();
+    if (locked || !inGame || !g_Run->has_suspended) return;
     DispatchAction(Menu::Action::ResumeApp, 0, g_Run->has_suspended, g_Run->suspended_id);
 }
 

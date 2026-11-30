@@ -15,8 +15,6 @@ slaunch.zip
 slaunch-v*-sd.zip
 RELEASE_v*.md
 
-# Local Claude Code config
-.claude/
 # Build objects / generated NPDMs
 *.o
 *.d
@@ -46,3 +44,14 @@ projects/sMenu/sim/shots/
 SdOut-qext/
 projects/sMenu/build-qext/
 slaunch-v*-source.tar.xz
+
+# XMB+ build outputs
+projects/sMenu/build-qext/
+extras/quick-settings-overlay/build/
+*.dnro
+*.elf
+*.ovl
+*.nacp
+dist/
+.DS_Store
+dist/

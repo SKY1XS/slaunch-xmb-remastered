@@ -1,0 +1,6 @@
+# Copy this file to sdmc:/slaunch/config/users/<your user folder>/shortcuts.txt
+# One shortcut per line, fields separated by TABs (not spaces):
+# nro path	name	arguments	category	icon
+# Anything with category "Apps" goes into the Apps column (next to Games).
+# settings.txt in the same folder needs: retroarch=1   (it enables shortcuts)
+/switch/Switify/Switify.nro	Spotify		Apps	sdmc:/slaunch/icons/apps/spotify.png

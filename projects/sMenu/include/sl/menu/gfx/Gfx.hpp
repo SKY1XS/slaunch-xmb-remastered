@@ -36,6 +36,7 @@ namespace sl::menu::gfx {
         void Exit();
 
         SDL_Renderer *Renderer() { return m_renderer; }
+        TTF_Font *FontOf(FontSize s) { return Font(s); }   // the font a FontSize draws with
 
         // Frame
         void Clear(SDL_Color c);
@@ -47,6 +48,15 @@ namespace sl::menu::gfx {
         void FillRectGradientV(int x, int y, int w, int h, SDL_Color top, SDL_Color bottom);
         // Triangles, 3 vertices each, textured by tex (blended).
         void DrawGeometry(SDL_Texture *tex, const SDL_Vertex *v, int n);
+        // Antialiased vector strokes for icons: a line with round ends of any
+        // angle and width, and a filled triangle with soft edges (both GPU
+        // geometry, a 1px feathered rim).
+        void Stroke(float x0, float y0, float x1, float y1, float width, SDL_Color c);
+        void FillTriangleAA(float x0, float y0, float x1, float y1, float x2, float y2, SDL_Color c);
+        // Where the ink of a digit sits when `f` is drawn at y = 0: the middle
+        // of the "0" glyph, measured from the rendered pixels. Placing text at
+        // y = midline - InkMid(f) centres its digits / capitals on midline.
+        float InkMid(TTF_Font *f);
         void FillTriangle(int x0, int y0, int x1, int y1, int x2, int y2, SDL_Color c);
 
         // Many rects, one colour, one draw call. The backgrounds build a shape
@@ -403,6 +413,7 @@ namespace sl::menu::gfx {
         // Face(): the faces, their system-font fallbacks (closed after them),
         // and TextDown's rasterised labels. All live until Exit.
         std::unordered_map<std::string, TTF_Font *> m_faces;
+        std::unordered_map<TTF_Font *, float> m_inkMid;
         std::vector<TTF_Font *> m_faceFallbacks;
         std::unordered_map<TTF_Font *, TTF_Font *> m_fallbackOf;   // face -> its console-font fallback
         std::map<std::pair<TTF_Font *, Uint32>, bool> m_ownGlyph;   // Covering's per-face answers

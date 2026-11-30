@@ -125,6 +125,12 @@ namespace sl::menu::ui {
         LoadHidden();
         LoadSort();
         LoadOrder();
+        remove("sdmc:/slaunch/cache/qs_open");   // never left set across a restart
+        if (FILE *fp = fopen("sdmc:/slaunch/cache/apps_recent.txt", "r")) {
+            char k[FS_MAX_PATH + 4] = {0};
+            if (fgets(k, sizeof(k), fp)) { k[strcspn(k, "\r\n")] = 0; m_apps_recent = k; }
+            fclose(fp);
+        }
         LoadTileCfg();
         LoadHbPins();
         LoadHbFavourites();
@@ -157,13 +163,26 @@ namespace sl::menu::ui {
             EnterWelcome();
             MarkBootWelcomed();
         } else {
-            m_screen = Screen::Main;
+            BeginHomeIntro();
         }
         RebuildItems();
+#ifdef SL_QEXT
+        // Discord was chosen while an app ran: the app is closed, open it now.
+        if (FILE *fp = fopen("sdmc:/slaunch/cache/open_discord", "r")) {
+            fclose(fp);
+            remove("sdmc:/slaunch/cache/open_discord");
+            m_open_discord_on_start = true;
+        }
+#endif
         // So the very first Render() does not read a mismatch against the
         // Screen::Main default above and fire a spurious transition fade on
         // top of the appear fade it already draws.
         m_screen_seen = m_screen;
+        // Every time the menu comes up (after closing an app, HOME out of a
+        // game, a restart) it eases in from black instead of cutting in. The
+        // clock starts on the first frame actually shown, not here (loading
+        // takes a moment, which used to eat most of the fade).
+        m_fadein_pending = true;
     }
     bool Menu::BootWelcomePending() const {
         FILE *fp = fopen(kWelcomedPath, "r");
@@ -269,6 +288,12 @@ namespace sl::menu::ui {
             threadWaitForExit(&m_upd_thread);
             threadClose(&m_upd_thread);
             m_upd_running = false;
+        }
+        if (m_shot_tex && m_gfx) { m_gfx->FreeImage(m_shot_tex); m_shot_tex = nullptr; }
+        if (m_wx_running) {   // weather fetch in flight: it writes m_wx_done when it ends
+            threadWaitForExit(&m_wx_thread);
+            threadClose(&m_wx_thread);
+            m_wx_running = false;
         }
         if (m_ping_running) {
             threadWaitForExit(&m_ping_thread);
@@ -1059,6 +1084,8 @@ namespace sl::menu::ui {
                 m_show_counter = (v != 0);
             else if (sscanf(line, "collections=%d", &v) == 1)
                 m_collections = (v != 0);
+            else if (sscanf(line, "sfx_vol=%d", &v) == 1)
+                m_sfx.SetVolume(v);
             else if (sscanf(line, "retroarch=%d", &v) == 1)
                 m_retroarch = (v != 0);
             else if (sscanf(line, "sgdb=%d", &v) == 1)
@@ -1144,6 +1171,7 @@ namespace sl::menu::ui {
         fprintf(fp, "show_counter=%d\n", m_show_counter ? 1 : 0);
         fprintf(fp, "collections=%d\n", m_collections ? 1 : 0);
         fprintf(fp, "retroarch=%d\n", m_retroarch ? 1 : 0);
+        fprintf(fp, "sfx_vol=%d\n", m_sfx.Volume());
         fprintf(fp, "check_updates=%d\n", m_check_updates ? 1 : 0);
         fprintf(fp, "online_count=%d\n", m_online_count ? 1 : 0);
         fprintf(fp, "nextendo_text=%d\n", m_nextendo_players ? 1 : 0);
@@ -1376,6 +1404,13 @@ namespace sl::menu::ui {
         }
 
         PlayButtonSfx(b, a);
+        // Closing an app (XMB): ease the screen to black first, then close it,
+        // instead of the menu cutting as the app goes away.
+        if (a == Action::TerminateApp && m_ui_mode == UiMode::XMB && m_close_tick == 0) {
+            m_close_tick  = armGetSystemTick();
+            m_close_fired = false;
+            a = Action::None;
+        }
         const bool dir = b == Btn::Up || b == Btn::Down || b == Btn::Left || b == Btn::Right;
         if (dir && a == Action::None && m_screen == screen_before &&
             m_options_open == options_before && m_dialog == dialog_before && where() != before)
@@ -1387,6 +1422,7 @@ namespace sl::menu::ui {
         out_app_id = 0;
         if (m_sd_removed) return Action::None;   // frozen: awaiting reboot
         if (m_boom_state != 0) { BoomReassemble(); return Action::None; }
+        if (m_qs_open) return OnButtonQuick(b);
         if (Locked()) return OnButtonLock(b);
         return DispatchButton(b, out_app_id);
     }
@@ -1413,6 +1449,15 @@ namespace sl::menu::ui {
             m_sub_scroll = 0;
             return Action::None;
         }
+#ifdef SL_QEXT
+        // Discord lives inside the menu: HOME there goes home, like it does
+        // from any app, instead of jumping into whatever runs in the background.
+        if (m_screen == Screen::Discord) {
+            if (m_album_video_active) StopAlbumVideo();
+            m_screen = Screen::Main;
+            return Action::None;
+        }
+#endif
         if (m_suspended != 0) return Action::ResumeApp;
         return Action::None;
     }
@@ -1421,10 +1466,35 @@ namespace sl::menu::ui {
     // their own selection to it. See the call site in OnButtonMain for why
     // this is not just inlined there.
     Menu::Action Menu::ActivateSelected(u64 &out_app_id) {
-        return ActivateItem(m_items[m_cursor], out_app_id);
+        const Action a = ActivateItem(m_items[m_cursor], out_app_id);
+        // XMB: the chosen entry presses in, grows toward you and the screen
+        // fades to black, then the app opens - instead of the menu sitting
+        // still for a moment and cutting.
+        if (m_ui_mode == UiMode::XMB && m_screen == Screen::Main && m_launch_tick == 0 &&
+            (a == Action::LaunchApp || a == Action::ResumeApp ||
+             a == Action::LaunchHomebrew || a == Action::LaunchHomebrewApp)) {
+            StartLaunchAnim(a, out_app_id);
+            out_app_id = 0;
+            return Action::None;
+        }
+        return a;
     }
     // By value: opening some of these rebuilds m_items under it.
     Menu::Action Menu::ActivateItem(MenuItem it, u64 &out_app_id) {
+        if (m_xmb_col >= 0 && m_xmb_col < (int)m_xmb_cols.size() && m_xmb_cols[m_xmb_col].label == "Apps") {
+            const std::string k = ItemKey(it);
+            if (k != m_apps_recent) {
+                m_apps_recent = k;
+                if (FILE *fp = fopen("sdmc:/slaunch/cache/apps_recent.txt", "w")) { fputs(k.c_str(), fp); fclose(fp); }
+                XmbColumn &col = m_xmb_cols[m_xmb_col];
+                auto r = std::find_if(col.items.begin(), col.items.end(),
+                                      [&](int i){ return ItemKey(m_items[i]) == k; });
+                if (r != col.items.end()) {
+                    std::rotate(col.items.begin(), r, r + 1);
+                    m_xmb_item = 0;
+                }
+            }
+        }
 
         switch (it.kind) {
             // A live tile is something to look at, not somewhere to go.
@@ -1499,7 +1569,18 @@ namespace sl::menu::ui {
                 return Action::OpenUserPage;
             case ItemKind::WebBrowser:   return Action::OpenWebBrowser;
 #ifdef SL_QEXT
-            case ItemKind::Discord:      OpenDiscord(); return Action::None;
+            case ItemKind::Discord:
+                if (m_suspended != 0) {   // like opening any other app: close the running one first
+                    m_pending_discord = true;
+                    m_pending_launch  = 0;
+                    m_dialog_cursor   = 1;
+                    m_dialog_title.clear();
+                    m_dialog_note.clear();
+                    m_dialog = Dialog::ConfirmCloseForLaunch;
+                    return Action::None;
+                }
+                OpenDiscord();
+                return Action::None;
 #endif
             case ItemKind::MiiEdit:      return Action::OpenMiiEdit;
             case ItemKind::Controllers:  return Action::OpenControllers;
@@ -1665,9 +1746,15 @@ namespace sl::menu::ui {
             // few and they are all on screen, so wrapping would just disorient.
             if (b == Btn::Right || b == Btn::Left) {
                 const int dir = (b == Btn::Right) ? +1 : -1;
-                const int next = m_xmb_col + dir;
-                if (next >= 0 && next < ncols) {
+                int next = m_xmb_col + dir;
+                // L / R go round: past Settings is Games and back.
+                // L / R, and a fresh press of the D-pad or a stick, go round:
+                // past Settings is Games and back. (Holding stops at the end.)
+                if ((m_xmb_shoulder || m_nav_fresh) && ncols > 0) next = (next + ncols) % ncols;
+                m_xmb_shoulder = false;
+                if (next >= 0 && next < ncols && next != m_xmb_col) {
                     m_xmb_col  = next;
+                    m_xmb_list_tick = armGetSystemTick();   // the entries pop in, top to bottom
                     // Land on the entry you were last on in that column would be
                     // nice, but the handheld always opens a column at the top.
                     m_xmb_item = 0;
@@ -1681,13 +1768,17 @@ namespace sl::menu::ui {
             // very long hold. Auto-repeat still stops at the ends.
             if (b == Btn::Down) {
                 if (m_xmb_item < ncur - 1)   m_xmb_item++;
-                else if (m_nav_fresh)      { m_xmb_item = 0; m_xmb_item_scroll = 0.0f; }
+                else if (m_nav_fresh && ncur > 1) {   // round to the top: the list glides back up
+                    m_xmb_item = 0;
+                }
                 XmbApplyCursor();
                 return Action::None;
             }
             if (b == Btn::Up) {
                 if (m_xmb_item > 0)          m_xmb_item--;
-                else if (m_nav_fresh)      { m_xmb_item = ncur - 1; m_xmb_item_scroll = (float)m_xmb_item; }
+                else if (m_nav_fresh && ncur > 1) {   // round to the bottom: the list glides down
+                    m_xmb_item = ncur - 1;
+                }
                 XmbApplyCursor();
                 return Action::None;
             }
@@ -1700,13 +1791,9 @@ namespace sl::menu::ui {
             // system column is a handful of entries in no alphabetical order
             // at all. A non-empty label is exactly "this column is a shortcut
             // category", which is the only list built name-sorted.
-            if (b == Btn::R || b == Btn::L) {
-                const int dir = (b == Btn::R) ? +1 : -1;
-                m_xmb_item = m_xmb_cols[m_xmb_col].label.empty()
-                           ? std::min(std::max(0, m_xmb_item + dir * 5), ncur - 1)
-                           : XmbLetterJump(dir);
-                XmbApplyCursor();
-                return Action::None;
+            if (b == Btn::R || b == Btn::L) {   // L / R: previous / next category, wrapping
+                m_xmb_shoulder = true;
+                return OnButtonMain(b == Btn::R ? Btn::Right : Btn::Left, out_app_id);
             }
         } else if (m_ui_mode == UiMode::Flow) {
             // The shelf holds games only, so navigation walks m_flow_items and
@@ -2455,6 +2542,17 @@ namespace sl::menu::ui {
         if (!m_upd_running) { m_upd_checked = false; StartUpdateCheck(); }
         SetStatus("Checking for updates...");
     }
+    void Menu::WakeWelcome() {
+        if (!m_welcome_enabled || m_screen != Screen::Main || Locked()) return;
+        EnterWelcome();
+        if (m_deferred_audio) m_sfx.Play(audio::Sfx::Startup);
+    }
+    void Menu::BeginHomeIntro() {
+        m_screen        = Screen::Main;
+        m_intro_tick    = armGetSystemTick();
+        m_xmb_list_tick = 0;
+        m_xmb_placed    = false;   // the next frame opens the first category, at the top
+    }
     void Menu::EnterWelcome() {
         m_screen        = Screen::Welcome;
         m_welcome_start = armGetSystemTick();
@@ -2469,6 +2567,36 @@ namespace sl::menu::ui {
         m_launch_fired  = false;
         m_launch_action = a;
         m_launch_id     = app_id;
+    }
+    bool Menu::SetHomeShotJpeg(const void *jpg, size_t len) {
+        if (!m_gfx || !jpg || !len) return false;
+        SDL_Texture *t = m_gfx->LoadImageScaled(jpg, len, gfx::Gfx::Width, gfx::Gfx::Height);
+        if (!t) return false;
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+        if (m_shot_tex) m_gfx->FreeImage(m_shot_tex);
+        m_shot_tex = t;
+        // Replaces the plain fade from black.
+        m_close_tick = 0; m_close_fired = false; m_closein_tick = 0; m_fadein_pending = false;
+        m_shot_pending = true; m_shot_tick = 0;
+        return true;
+    }
+    bool Menu::SetHomeShotRgba(u8 *rgba) {
+        if (!m_gfx || !rgba) return false;
+        for (size_t i = 3; i < (size_t)gfx::Gfx::Width * gfx::Gfx::Height * 4; i += 4) rgba[i] = 255;
+        SDL_Renderer *r = m_gfx->Renderer();
+        if (!r) return false;
+        SDL_Texture *t = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+                                           gfx::Gfx::Width, gfx::Gfx::Height);
+        if (!t) return false;
+        if (!SDL_UpdateTexture(t, nullptr, rgba, gfx::Gfx::Width * 4)) { SDL_DestroyTexture(t); return false; }
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+        if (m_shot_tex) m_gfx->FreeImage(m_shot_tex);
+        m_shot_tex = t;
+        m_close_tick = 0; m_close_fired = false; m_closein_tick = 0; m_fadein_pending = false;
+        m_shot_pending = true; m_shot_tick = 0;
+        return true;
     }
     float Menu::LaunchAnimT() const {
         if (m_launch_tick == 0) return -1.0f;
@@ -2492,6 +2620,13 @@ namespace sl::menu::ui {
         m_launch_tick   = 0;
         m_launch_fired  = false;
         m_launch_action = Action::None;
+        if (a == Action::TerminateApp && m_close_tick != 0) {
+            // Closed: ease back in - but from the first frame drawn AFTER the
+            // close. Closing blocks until the app has exited (often well over
+            // the fade's length), so starting the clock here meant the fade was
+            // already over when the menu next drew: a cut.
+            FadeInNext();
+        }
         return a;
     }
     // A chainload the daemon could not carry out leaves its reason on the SD;
@@ -2773,7 +2908,7 @@ namespace sl::menu::ui {
         struct tm tm_now;
         localtime_r(&now, &tm_now);
         char clock[32];
-        strftime(clock, sizeof(clock), "%H:%M", &tm_now);
+        strftime(clock, sizeof(clock), "%I:%M%p", &tm_now);
 
         const u32 charge = sys::BatteryPercent();
         const bool charging = sys::Charging();
@@ -2790,7 +2925,7 @@ namespace sl::menu::ui {
             // The PS3's clock: date, time and battery in a faint capsule whose
             // right end runs off the edge of the screen.
             char date[16];
-            strftime(date, sizeof(date), "%d/%m", &tm_now);
+            strftime(date, sizeof(date), "%m/%d", &tm_now);
             const std::string s = std::string(date) + "  " + clock + "     " + batt;
             const int sw = m_gfx->TextWidth(FontSize::Small, s.c_str());
             const int ph = m_gfx->LineHeight(FontSize::Small) + 12;
@@ -2803,6 +2938,16 @@ namespace sl::menu::ui {
                 m_gfx->FillRect(px, py, W - px, ph, cs.fill);
             m_gfx->Text(FontSize::Small, px + 20, hy, t.fg, s.c_str());
             DrawUsbTag(px - 16, hy);
+            // Weather, on its own under the clock capsule: right edge on the
+            // battery's, midline one capsule-height below the capsule.
+            if (m_screen == Screen::Main) {
+                // Centred under the time in the capsule, one capsule-height
+                // below it, in the capsule's own font.
+                const std::string pre = std::string(date) + "  ";
+                const float tx = px + 20 + m_gfx->TextWidth(FontSize::Small, pre.c_str())
+                               + m_gfx->TextWidth(FontSize::Small, clock) / 2.0f;
+                DrawWeather(tx, py + ph + 30, m_gfx->FontOf(FontSize::Small));
+            }
             return;
         }
         m_gfx->Text(FontSize::Small, W - kXmbTitleLeft - bw, hy, t.fg, batt);
@@ -2835,7 +2980,7 @@ namespace sl::menu::ui {
         struct tm tm_now;
         localtime_r(&now, &tm_now);
         char clock[32];
-        strftime(clock, sizeof(clock), "%H:%M   %a %b %d", &tm_now);
+        strftime(clock, sizeof(clock), "%I:%M%p   %a %b %d", &tm_now);
         m_gfx->Text(FontSize::Small, 40, 16, t.dim, clock);
 
         // Right side: nickname then battery (with charging indicator), laid out
@@ -3294,6 +3439,7 @@ namespace sl::menu::ui {
     }
 
     void Menu::Render() {
+        m_render_t0 = armGetSystemTick();
 #ifdef SL_QEXT
         // The loader's system keyboard instead of the drawn one. It blocks, and
         // both outcomes finish through the drawn keyboard's own handler, so every
@@ -3342,11 +3488,14 @@ namespace sl::menu::ui {
         // in over the next handful of frames, exactly as it already does while
         // scrolling.
         const bool first_frame = !g_phase_done;
-        m_icons.BeginFrame(first_frame ? 0 : 3);
-        m_hb_icons.BeginFrame(first_frame ? 0 : 2);
+        // No image decoding while Quick Settings slides: it is what made frames
+        // of the slide run long. The art fills in once the panel has settled.
+        const bool qs_sliding = m_qs_closing || (m_qs_open && (SDL_GetTicks() - m_qs_tick) < 400);
+        m_icons.BeginFrame(first_frame || qs_sliding ? 0 : 3);
+        m_hb_icons.BeginFrame(first_frame || qs_sliding ? 0 : 2);
         // Reading and decoding art happens on the art worker; this caps how
         // many finished pictures are uploaded per frame (PollArt takes half).
-        m_cover_budget  = first_frame ? 0 : 6;
+        m_cover_budget  = first_frame || qs_sliding ? 0 : 6;
 
         // Fold in the deferred worker the moment it lands, before anything below
         // reads what it built.
@@ -3383,6 +3532,12 @@ namespace sl::menu::ui {
         // - which then sat on screen for as long as the daemon took to start the
         // game. Leaving it set holds the overlay at full black, which is what
         // stays up until the applet goes away.
+        if (m_close_tick != 0 && !m_close_fired &&
+            (armGetSystemTick() - m_close_tick) * 1000 / armGetSystemTickFreq() >= 280) {
+            m_close_fired    = true;
+            m_pending_action = Action::TerminateApp;
+            m_pending_id     = 0;
+        }
         if (m_launch_tick != 0 && !m_launch_fired && LaunchAnimT() >= 1.0f) {
             m_launch_fired   = true;
             m_pending_action = m_launch_action;
@@ -3395,10 +3550,16 @@ namespace sl::menu::ui {
         if (m_deferred_joined)
             m_music.Update();   // advance playback position / roll to the next track
 
+#ifdef SL_QEXT
+        if (m_open_discord_on_start && m_screen == Screen::Main && m_suspended == 0) {
+            m_open_discord_on_start = false;
+            OpenDiscord();
+        }
+#endif
         // Welcome screen bows out on its own once the jingle has played.
         if (m_screen == Screen::Welcome) {
             const u64 ms = (armGetSystemTick() - m_welcome_start) * 1000 / armGetSystemTickFreq();
-            if (ms >= kWelcomeMs) m_screen = Screen::Main;
+            if (ms >= kWelcomeMs) BeginHomeIntro();
         }
 
         // Screen-transition fade: whatever changed m_screen since last frame -
@@ -3473,7 +3634,7 @@ namespace sl::menu::ui {
 #ifdef SL_QEXT
         DrawDiscordBanner();
 #endif
-        if (m_options_open) DrawOptions();
+        if (m_options_open || m_opt_was_open || m_opt_closing) DrawOptions();
         Phase("draw screen");
         if (m_dialog != Dialog::None) DrawDialog();
         if (m_ota != OtaStep::Off) DrawUpdate();
@@ -3609,7 +3770,44 @@ namespace sl::menu::ui {
             }
         }
 
+        // Closing an app: ease to black, and back in afterwards.
+        {
+            const u64 f = armGetSystemTick(), hz = armGetSystemTickFreq();
+            if (m_fadein_pending) { m_fadein_pending = false; m_closein_tick = f; }
+            float a = 0.0f;
+            if (m_close_tick) {
+                const float u = std::min(1.0f, (float)((f - m_close_tick) * 1000 / hz) / 280.0f);
+                a = u * u * (3 - 2 * u);
+            } else if (m_closein_tick) {
+                const float u = std::min(1.0f, (float)((f - m_closein_tick) * 1000 / hz) / 450.0f);
+                a = 1.0f - u * u * (3 - 2 * u);
+                if (u >= 1.0f) m_closein_tick = 0;
+            }
+            if (a > 0.0f)
+                m_gfx->FillRect(0, 0, gfx::Gfx::Width, gfx::Gfx::Height, SDL_Color{ 0, 0, 0, (Uint8)(255.0f * a) });
+        }
+
         DrawLock();   // over everything
+        DrawQuick();  // ...except Quick Settings, which works on the lock screen too
+        // HOME out of a game: the game's own last frame on top, shrinking a
+        // little and melting into the menu underneath. Starts on the first
+        // frame drawn, so the screen goes game -> same picture -> menu.
+        if (m_shot_tex) {
+            const u64 f = armGetSystemTick(), hz = armGetSystemTickFreq();
+            if (m_shot_pending) { m_shot_pending = false; m_shot_tick = f; }
+            const float u = std::min(1.0f, (float)((f - m_shot_tick) * 1000 / hz) / 420.0f);
+            if (u >= 1.0f) {
+                m_gfx->FreeImage(m_shot_tex); m_shot_tex = nullptr; m_shot_tick = 0;
+            } else {
+                const float e = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);   // ease out
+                const float sc = 1.0f - 0.06f * e;
+                const float w = gfx::Gfx::Width * sc, h = gfx::Gfx::Height * sc;
+                const SDL_FRect src{ 0, 0, (float)gfx::Gfx::Width, (float)gfx::Gfx::Height };
+                const SDL_FRect dst{ (gfx::Gfx::Width - w) * 0.5f, (gfx::Gfx::Height - h) * 0.5f, w, h };
+                const float a = 1.0f - u * u * (3 - 2 * u);   // smoothstep out
+                m_gfx->DrawRegion(m_shot_tex, src, dst, SDL_Color{ 255, 255, 255, 255 }, (Uint8)(255.0f * a));
+            }
+        }
         m_gfx->Present();
         // First frame is up: write the phase breakdown out once. Everything
         // after this is a no-op.
@@ -3852,25 +4050,60 @@ namespace sl::menu::ui {
         auto first_of = [&](int vis) { return n > vis ? std::clamp(cur - vis / 2, 0, n - vis) : 0; };
         const SDL_Color white{ 255, 255, 255, 255 };
 
+        // Open / close animation state (XMB): opened -> slide down from the top;
+        // closed -> slide back up, then stop drawing.
+        const u64 nowt = armGetSystemTick(), hz = armGetSystemTickFreq();
+        if (m_options_open && !m_opt_was_open) { m_opt_tick = nowt; m_opt_closing = false; m_opt_hl = -1.0f; }
+        if (!m_options_open && m_opt_was_open) { m_opt_tick = nowt; m_opt_closing = true; }
+        m_opt_was_open = m_options_open;
+        if (!m_options_open && m_ui_mode != UiMode::XMB) { m_opt_closing = false; return; }
+
         if (m_ui_mode == UiMode::XMB) {
+            const float tt = std::min(1.0f, (float)((nowt - m_opt_tick) * 1000 / hz) / 300.0f);
+            // the standard "ease" curve (.25,.1,.25,1)
+            auto ease = [](float t) {
+                if (t <= 0) return 0.0f;
+                if (t >= 1) return 1.0f;
+                auto bx = [](float u) { return 3 * (1 - u) * (1 - u) * u * 0.25f + 3 * (1 - u) * u * u * 0.25f + u * u * u; };
+                auto by = [](float u) { return 3 * (1 - u) * (1 - u) * u * 0.1f + 3 * (1 - u) * u * u * 1.0f + u * u * u; };
+                float lo = 0, hi = 1, u = t;
+                for (int k = 0; k < 24; k++) { u = (lo + hi) / 2; if (bx(u) < t) lo = u; else hi = u; }
+                return by(u);
+            };
+            const float e = ease(tt);
+            const float show = m_options_open ? e : 1.0f - e;
+            if (m_opt_closing && tt >= 1.0f) { m_opt_closing = false; return; }
+            const int dy = (int)std::lround(-(1.0f - show) * H * 0.55f);   // comes in from the top
+            auto A = [&](SDL_Color c) { c.a = (Uint8)(c.a * show); return c; };
+
             const int pw = 440, px = W - pw, rh = 50, top = 130;
             const int vis = std::min(n, (H - top - 50) / rh), first = first_of(vis);
-            m_gfx->FillRect(0, 0, W, H, SDL_Color{ 0, 0, 0, 90 });
-            m_gfx->FillRect(px, 0, pw, H, SDL_Color{ 12, 12, 16, 220 });
-            m_gfx->FillRect(px, 0, 1, H, SDL_Color{ 255, 255, 255, 50 });
-            m_gfx->Text(FontSize::Small, px + 40, 72, SDL_Color{ 170, 170, 170, 255 },
+            m_gfx->FillRect(0, 0, W, H, A(SDL_Color{ 0, 0, 0, 90 }));
+            m_gfx->FillRect(px, dy, pw, H, A(SDL_Color{ 12, 12, 16, 220 }));
+            m_gfx->FillRect(px, dy, 1, H, A(SDL_Color{ 255, 255, 255, 50 }));
+            m_gfx->Text(FontSize::Small, px + 40, 72 + dy, A(SDL_Color{ 170, 170, 170, 255 }),
                         Ellipsize(OptionsTitle(), pw - 70, FontSize::Small).c_str());
+            // The highlight glides to the selected row rather than jumping.
+            const float target = (float)(cur - first);
+            const float dt = m_opt_last ? std::min(0.1f, (float)(nowt - m_opt_last) / (float)hz) : 0.016f;
+            m_opt_last = nowt;
+            if (m_opt_hl < 0.0f) m_opt_hl = target;
+            m_opt_hl += (target - m_opt_hl) * std::min(1.0f, dt * 18.0f);
+            if (std::fabs(target - m_opt_hl) < 0.002f) m_opt_hl = target;
+            {
+                const int y = top + (int)std::lround(m_opt_hl * rh) + dy;
+                m_gfx->FillRect(px + 20, y - 6, pw - 40, rh - 6, A(SDL_Color{ 255, 255, 255, 26 }));
+                m_gfx->FillRect(px + 20, y - 6, pw - 40, 1, A(SDL_Color{ 255, 255, 255, 80 }));
+                m_gfx->FillRect(px + 20, y + rh - 13, pw - 40, 1, A(SDL_Color{ 255, 255, 255, 80 }));
+            }
             for (int k = 0; k < vis; k++) {
-                const int i = first + k, y = top + k * rh;
-                const bool sel = i == cur;
-                if (sel) {
-                    m_gfx->FillRect(px + 20, y - 6, pw - 40, rh - 6, SDL_Color{ 255, 255, 255, 26 });
-                    m_gfx->FillRect(px + 20, y - 6, pw - 40, 1, SDL_Color{ 255, 255, 255, 80 });
-                    m_gfx->FillRect(px + 20, y + rh - 13, pw - 40, 1, SDL_Color{ 255, 255, 255, 80 });
-                }
-                m_gfx->Text(FontSize::Normal, px + 40, y, sel ? white : SDL_Color{ 150, 150, 150, 255 },
+                const int i = first + k, y = top + k * rh + dy;
+                const float near = std::max(0.0f, 1.0f - std::fabs((float)k - m_opt_hl));   // brightens as it arrives
+                const Uint8 g = (Uint8)(150 + 105 * near);
+                m_gfx->Text(FontSize::Normal, px + 40, y, A(SDL_Color{ g, g, g, 255 }),
                             Ellipsize(m_options[i].label, pw - 80, FontSize::Normal).c_str());
             }
+            (void)white;
             return;
         }
         if (m_ui_mode == UiMode::Deck) {

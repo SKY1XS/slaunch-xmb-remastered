@@ -524,6 +524,108 @@ void main() {
         if (n >= 3) SDL_RenderGeometry(m_renderer, tex, v, n, nullptr, 0);   // tex may be null: vertex colours only
     }
 
+    namespace {
+        SDL_Vertex V(float x, float y, SDL_Color c, float a) {
+            SDL_Vertex v{};
+            v.position = SDL_FPoint{ x, y };
+            v.color = SDL_FColor{ c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, (c.a / 255.0f) * a };
+            return v;
+        }
+    }
+
+    void Gfx::Stroke(float x0, float y0, float x1, float y1, float width, SDL_Color c) {
+        if (c.a == 0) return;
+        float dx = x1 - x0, dy = y1 - y0;
+        float len = std::sqrt(dx * dx + dy * dy);
+        if (len < 0.001f) { dx = 1; dy = 0; len = 0; } else { dx /= len; dy /= len; }
+        const float nx = -dy, ny = dx;
+        const float hi = std::max(0.0f, width / 2.0f - 0.5f), ho = width / 2.0f + 0.5f;   // solid, rim
+        std::vector<SDL_Vertex> v;
+        v.reserve(140);
+        auto quad = [&](SDL_Vertex a, SDL_Vertex b, SDL_Vertex cc, SDL_Vertex d) {   // a b c d around
+            v.push_back(a); v.push_back(b); v.push_back(cc);
+            v.push_back(a); v.push_back(cc); v.push_back(d);
+        };
+        // body: solid middle and a feathered rim either side
+        quad(V(x0 + nx * hi, y0 + ny * hi, c, 1), V(x1 + nx * hi, y1 + ny * hi, c, 1),
+             V(x1 - nx * hi, y1 - ny * hi, c, 1), V(x0 - nx * hi, y0 - ny * hi, c, 1));
+        for (int side = -1; side <= 1; side += 2) {
+            quad(V(x0 + side * nx * hi, y0 + side * ny * hi, c, 1), V(x1 + side * nx * hi, y1 + side * ny * hi, c, 1),
+                 V(x1 + side * nx * ho, y1 + side * ny * ho, c, 0), V(x0 + side * nx * ho, y0 + side * ny * ho, c, 0));
+        }
+        // round caps: half discs facing away from the line, with the same rim
+        const int seg = 10;
+        for (int end = 0; end < 2; end++) {
+            const float cx = end ? x1 : x0, cy = end ? y1 : y0;
+            const float base = std::atan2(ny, nx) + (end ? -3.14159265f : 0.0f);   // start at +normal, sweep outward
+            for (int k = 0; k < seg; k++) {
+                // Turning +90 deg from the normal heads backward along the line at
+                // the start, and forward from the opposite normal at the end.
+                const float a0 = base + 3.14159265f * k / seg;
+                const float a1 = base + 3.14159265f * (k + 1) / seg;
+                const float c0 = std::cos(a0), s0 = std::sin(a0), c1 = std::cos(a1), s1 = std::sin(a1);
+                v.push_back(V(cx, cy, c, 1));
+                v.push_back(V(cx + c0 * hi, cy + s0 * hi, c, 1));
+                v.push_back(V(cx + c1 * hi, cy + s1 * hi, c, 1));
+                quad(V(cx + c0 * hi, cy + s0 * hi, c, 1), V(cx + c1 * hi, cy + s1 * hi, c, 1),
+                     V(cx + c1 * ho, cy + s1 * ho, c, 0), V(cx + c0 * ho, cy + s0 * ho, c, 0));
+            }
+        }
+        DrawGeometry(nullptr, v.data(), (int)v.size());
+    }
+
+    void Gfx::FillTriangleAA(float x0, float y0, float x1, float y1, float x2, float y2, SDL_Color c) {
+        if (c.a == 0) return;
+        // Counter-clockwise so every edge normal points outward.
+        const float area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+        if (std::fabs(area) < 0.01f) return;
+        if (area > 0) { std::swap(x1, x2); std::swap(y1, y2); }
+        const float px[3] = { x0, x1, x2 }, py[3] = { y0, y1, y2 };
+        // Pull the solid triangle in by half a pixel and feather out by half.
+        float cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3;
+        float ix[3], iy[3], ox[3], oy[3];
+        for (int k = 0; k < 3; k++) {
+            const float ddx = px[k] - cx, ddy = py[k] - cy, d = std::sqrt(ddx * ddx + ddy * ddy);
+            const float u = d > 0 ? 1.0f / d : 0;
+            ix[k] = px[k] - ddx * u * 0.5f; iy[k] = py[k] - ddy * u * 0.5f;
+            ox[k] = px[k] + ddx * u * 0.7f; oy[k] = py[k] + ddy * u * 0.7f;
+        }
+        std::vector<SDL_Vertex> v;
+        v.push_back(V(ix[0], iy[0], c, 1)); v.push_back(V(ix[1], iy[1], c, 1)); v.push_back(V(ix[2], iy[2], c, 1));
+        for (int k = 0; k < 3; k++) {
+            const int n = (k + 1) % 3;
+            v.push_back(V(ix[k], iy[k], c, 1)); v.push_back(V(ix[n], iy[n], c, 1)); v.push_back(V(ox[n], oy[n], c, 0));
+            v.push_back(V(ix[k], iy[k], c, 1)); v.push_back(V(ox[n], oy[n], c, 0)); v.push_back(V(ox[k], oy[k], c, 0));
+        }
+        DrawGeometry(nullptr, v.data(), (int)v.size());
+    }
+
+    float Gfx::InkMid(TTF_Font *f) {
+        if (!f) return 0;
+        auto it = m_inkMid.find(f);
+        if (it != m_inkMid.end()) return it->second;
+        float mid = TTF_GetFontAscent(f) * 0.62f / m_ts;   // fallback
+        if (SDL_Surface *s = TTF_RenderText_Blended(f, "0", 0, SDL_Color{ 255, 255, 255, 255 })) {
+            if (SDL_Surface *a = SDL_ConvertSurface(s, SDL_PIXELFORMAT_ARGB8888)) {
+                int top = -1, bot = -1;
+                if (SDL_LockSurface(a)) {
+                    for (int y = 0; y < a->h; y++) {
+                        const Uint32 *row = (const Uint32 *)((const Uint8 *)a->pixels + y * a->pitch);
+                        bool ink = false;
+                        for (int x = 0; x < a->w && !ink; x++) ink = (row[x] >> 24) > 96;
+                        if (ink) { if (top < 0) top = y; bot = y; }
+                    }
+                    SDL_UnlockSurface(a);
+                }
+                if (top >= 0) mid = ((top + bot + 1) / 2.0f) / m_ts;
+                SDL_DestroySurface(a);
+            }
+            SDL_DestroySurface(s);
+        }
+        m_inkMid[f] = mid;
+        return mid;
+    }
+
     void Gfx::GradientV(SDL_Color top, SDL_Color bottom) {
         FxClose();   // an open GPU pass must end before SDL draws again
         // Rebuild the baked gradient only when the Colors actually change.

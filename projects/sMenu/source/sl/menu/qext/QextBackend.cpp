@@ -414,7 +414,8 @@ Result QextCommand(SystemMessage msg, const void *payload, size_t) {
         case SystemMessage::PowerShutdown: pwr::Shutdown(); return 0;
         case SystemMessage::RebootToPayload: {
             auto *p = static_cast<const PayloadReboot *>(payload);
-            Fail(pwr::PayloadResultText(pwr::RebootToPayload(p->payload_path)));
+            const pwr::PayloadResult r = pwr::RebootToPayload(p->payload_path);
+            if (r != pwr::PayloadResult::Ok) Fail(pwr::PayloadResultText(r));
             return 0;
         }
         case SystemMessage::SwitchUser: {

@@ -50,8 +50,16 @@ namespace sl::sys::pwr {
         void RequestTransition(bool reboot) {
             Result rc = reboot ? appletStartRebootSequence()
                                : appletStartShutdownSequence();
+#ifdef SL_QEXT
+            // Inside the qlaunch-ext loader the menu shares its thread with the
+            // loader's message pump: am's sequence waits for that pump to answer
+            // its exit request, so blocking here deadlocks (a frozen screen).
+            // Ask once and return, the same way the loader does it itself.
+            if (R_SUCCEEDED(rc)) return;
+#else
             if (R_SUCCEEDED(rc))
                 AwaitPowerTransition();
+#endif
 
             if (R_SUCCEEDED(spsmInitialize())) {
                 rc = spsmShutdown(reboot);
@@ -94,19 +102,32 @@ namespace sl::sys::pwr {
         const long len = ftell(fp);
         fseek(fp, 0, SEEK_SET);
         if (len <= 0)                      { fclose(fp); return PayloadResult::NotFound; }
-        if ((size_t)len > MaxPayloadSize)  { fclose(fp); return PayloadResult::TooBig;   }
+        constexpr size_t kIram = 0x24000;   // bpc:ams takes the IRAM payload window, no more
+        if ((size_t)len > kIram)           { fclose(fp); return PayloadResult::TooBig;   }
 
         // Zero-padded to the full IRAM window: the payload is copied as one block,
         // so anything past the file must not be leftover garbage.
-        auto buf = std::make_unique<u8[]>(MaxPayloadSize);
+        auto buf = std::make_unique<u8[]>(kIram);
         if (!buf) { fclose(fp); return PayloadResult::TooBig; }
-        std::memset(buf.get(), 0, MaxPayloadSize);
+        std::memset(buf.get(), 0, kIram);
         const size_t got = fread(buf.get(), 1, (size_t)len, fp);
         fclose(fp);
         if (got != (size_t)len) return PayloadResult::NotFound;
 
-        if (R_FAILED(AmsBpcSetRebootPayload(buf.get(), MaxPayloadSize)))
+        if (R_FAILED(AmsBpcSetRebootPayload(buf.get(), kIram)))
             return PayloadResult::Unsupported;
+
+#ifdef SL_QEXT
+        // Staged: any reboot now chainloads it. Request the orderly reboot and
+        // return so the loader can answer am (see RequestTransition).
+        if (R_SUCCEEDED(appletStartRebootSequence())) return PayloadResult::Ok;
+#endif
+        // Staged: spsm's reboot chainloads it (what Ultrahand's Reboot To does).
+        if (R_SUCCEEDED(spsmInitialize())) {
+            const Result src = spsmShutdown(true);
+            spsmExit();
+            if (R_SUCCEEDED(src)) AwaitPowerTransition();
+        }
 
         // With the payload staged, any reboot chainloads it (Atmosphere hooks
         // the reboot itself), so the orderly sequence is used here too.

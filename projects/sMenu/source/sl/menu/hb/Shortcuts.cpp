@@ -397,8 +397,7 @@ namespace sl::menu::hb {
     std::vector<Shortcut> ScanShortcuts() {
         std::vector<Shortcut> out;
         out.reserve(4096);
-        for (const char *root : kRetroRoots)
-            if (Exists(root)) ScanPlaylists(root, out);
+        (void)kRetroRoots;   // RetroArch playlists not shown as columns
         ScanFile(out);
 
         // Sorted by category, then name: the XMB grouping walks this list once

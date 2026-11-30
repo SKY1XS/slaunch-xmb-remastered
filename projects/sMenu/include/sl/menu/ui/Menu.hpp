@@ -188,6 +188,15 @@ namespace sl::menu::ui {
 
         // Handle one logical button press. Returns an action (+ app id for launch).
         Action OnButton(Btn b, u64 &out_app_id);
+        // Quick Settings (hold R on HOME): a panel from the right edge.
+        bool TryOpenQuick();
+        bool QuickIsOpen() const { return m_qs_open; }
+        // R went down: load the panel's fonts and text now, unseen, so the
+        // slide that starts half a second later never stalls on its first frame.
+        void QuickPrewarm() { if (!m_qs_warmed) m_qs_prewarm = true; }
+        bool UsesRightStick() const { return m_ui_mode == UiMode::Flow && m_screen == Screen::Main; }
+        // Woke from sleep with no lock screen: greet again like a fresh boot.
+        void WakeWelcome();
 
         // Touch input from the host loop. phase: 0 = down, 1 = move, 2 = up.
         // Drives keyboard/color-picker taps, long-press drag for home widgets,
@@ -218,6 +227,14 @@ namespace sl::menu::ui {
 
         void SetSuspendedApp(u64 app_id);
         void ClearSuspendedApp();
+        // The menu is (back) on screen: ease in from black on the next frame drawn.
+        // HOME out of a game: the game's last frame (a JPEG taken as HOME is pressed). The menu
+        // starts on exactly that picture and it melts away into the menu, so
+        // there is no cut. Returns false if it could not be used.
+        bool SetHomeShotJpeg(const void *jpg, size_t len);
+        bool SetHomeShotRgba(u8 *rgba);   // 1280x720 RGBA
+        bool HasHomeShot() const { return m_shot_tex != nullptr; }
+        void FadeInNext() { m_close_tick = 0; m_close_fired = false; m_closein_tick = 0; m_fadein_pending = true; }
 
         // The daemon signals this when the SD card is pulled out while powered on.
         // The menu then shows a full-screen warning until the daemon reboots (all
@@ -1431,6 +1448,87 @@ namespace sl::menu::ui {
         // games they sit next to, so everywhere else is opt-in.
         // RetroArch playlists at all (beta, opt-in behind a warning).
         bool      m_retroarch = false;
+        u64    m_intro_tick = 0;             // HOME opening animation start (0 = none)
+        // Weather under the clock (XMB): current conditions where the console is.
+        static void WeatherTrampoline(void *self);
+        void   WeatherWorker();
+        void   WeatherTick();
+        void   DrawWeather(float center_x, int mid, TTF_Font *font, Uint8 alpha = 255);
+        void   DrawWeatherIcon(int kind, float cx, float cy, float s, SDL_Color c);
+        Thread m_wx_thread {};
+        bool   m_wx_running = false, m_wx_loaded = false, m_wx_valid = false, m_wx_day = true;
+        std::atomic<bool> m_wx_done { false };
+        float  m_wx_temp = 0, m_wx_wind = 0;
+        int    m_wx_code = 0;
+        long   m_wx_time = 0;                // when the reading was taken (unix)
+        u64    m_wx_retry = 0;               // tick of the last failed try
+        void   BeginHomeIntro();             // home appears: first category, intro plays
+        // Closing an app: the screen eases to black first, then it closes,
+        // then (if the menu is still up) eases back in.
+        u64    m_close_tick = 0, m_closein_tick = 0;
+        bool   m_close_fired = false;
+        bool   m_fadein_pending = false;     // menu just loaded: fade in from the first frame shown
+        SDL_Texture *m_shot_tex = nullptr;   // the game's last frame (HOME out of a game)
+        u64    m_shot_tick = 0;
+        bool   m_shot_pending = false;
+        // Options (X): slides down from the top; the highlight glides.
+        u64    m_opt_tick = 0;
+        bool   m_opt_was_open = false, m_opt_closing = false;
+        float  m_opt_hl = -1.0f;              // highlighted row, animated
+        u64    m_opt_last = 0;
+        // Quick Settings focus ring glides between controls.
+        float  m_qs_ring[5] = { 0, 0, 0, 0, 0 };   // x y w h r, animated
+        float  m_qs_ring_to[5] = { 0, 0, 0, 0, 0 };
+        bool   m_qs_ring_set = false;
+        bool   m_pending_discord = false;    // open Discord once the running app is closed
+        bool   m_open_discord_on_start = false;   // ...which survives the menu reloading
+        u64    m_xmb_list_tick = 0;          // a column opened: its entries pop in one by one
+        bool   m_xmb_shoulder = false;       // this column move came from L / R (wraps)
+        std::string m_apps_recent;           // ItemKey of the Apps entry opened last
+        // Quick Settings panel state.
+        bool   m_qs_open = false;
+        bool   m_qs_closing = false;
+        u64    m_qs_tick = 0;                // open/close animation start
+        int    m_qs_focus = 0;
+        u64    m_qs_poll = 0;
+        int    m_qs_soc = -1;
+        int    m_qs_bright = -1;             // 0..100, -1 unknown
+        bool   m_qs_wifi = true, m_qs_bt = true, m_qs_airplane = false;
+        bool   m_qs_lbl = false, m_qs_btm = false;
+        bool   m_qs_aud = false;             // audctl: the console volume (same as the volume buttons)
+        int    m_qs_vol = -1, m_qs_volmax = 15;
+        u64    m_qs_volpoll = 0;
+        // Touch: what was drawn where, so a tap or drag lands on exactly that.
+        struct QsHit { int id; float x, y, w, h; float tx, tw; };   // tx/tw: slider track
+        std::vector<QsHit> m_qs_hits;
+        float  m_qs_px = 0, m_qs_py = 0;      // panel origin as last drawn
+        int    m_qs_press = -1;              // id under a finger, -1 none
+        int    m_qs_drag = -1;               // slider being dragged, -1 none
+        bool   m_qs_press_out = false;       // the finger left the pressed item
+        float  m_qs_knob[3] = { 0, 0, 0 };   // switch knob positions (animated)
+        float  m_qs_pressfx[32] = {};        // press highlight per id (animated)
+        u64    m_qs_last_draw = 0;
+        bool   m_qs_touchmode = false;       // last input was touch: no focus ring
+        bool   m_qs_prewarm = false, m_qs_warmed = false;
+        u64    m_render_t0 = 0;              // when this frame's Render began (frame log)
+        bool   m_qs_boosted = false;         // clocks raised for the slide (Horizon-OC override)
+        void   QuickBoost(bool on);
+    public:
+        void   QuickEndBoost() { QuickBoost(false); }
+    private:
+        SDL_Texture *m_qs_tex = nullptr;     // the panel, drawn once, for the slide
+        bool   m_qs_tex_ok = false;
+        bool   m_qs_write_durations = false;
+        int    m_qs_temps[7] = { -1, -1, -1, -1, -1, -1, -1 };   // SoC CPU GPU Memory Board Battery Skin, C
+        int    m_qs_sensor = 0;              // which one the status card shows
+        Action OnTouchQuick(int phase, int x, int y);
+        void   QuickSetSlider(int id, float frac, bool commit);
+        void   QuickCycleSensor(int d);
+        void   QuickPollVolume(bool force);
+        Action OnButtonQuick(Btn b);
+        void   DrawQuick();
+        void   QuickPoll(bool force);
+        void   QuickClose();
         // Active name filter, empty when not searching. Deliberately not
         // persisted: a menu that opened still filtered, with no obvious way
         // back, would read as a menu that had lost your games.

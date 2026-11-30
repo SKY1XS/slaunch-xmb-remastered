@@ -1,100 +1,84 @@
-<img width="64" height="64" alt="icon" src="https://github.com/user-attachments/assets/0a70ab24-5098-4e7b-b6ce-dba046e9230e"/>  for the Nintendo Switch
+# sLaunch XMB+
 
-[Discord](https://discord.gg/dv28MgtaNn) 
+**A PS3-style XMB HOME menu for modded Nintendo Switch consoles.** It's built on top of [sLaunch](https://github.com/etonedemid/slaunch) and adds a Quick Settings panel, live weather, smooth animations and an Apps column. A matching in-game Quick Settings overlay is included too.
 
-<img width="1280" height="720" alt="2026092401121200-A082AE4E5DA891D87084ACEACFDFF4A9" src="https://github.com/user-attachments/assets/fc5fcfc0-1348-454c-a057-2459c590818a" />
-<img width="1280" height="720" alt="2026101522331400-A082AE4E5DA891D87084ACEACFDFF4A9" src="https://github.com/user-attachments/assets/25b4fedb-23fb-4c87-9cf6-0260a3c94ac2" />
-<img width="1280" height="720" alt="2026111020494400-57B4628D2267231D57E0FC1078C0596D" src="docs/screenshots/blades.jpg" />
-<img width="1280" height="720" alt="2026111020500400-57B4628D2267231D57E0FC1078C0596D" src="docs/screenshots/metro.jpg" />
-<img width="1280" height="720" alt="2026111816142000-57B4628D2267231D57E0FC1078C0596D" src="docs/screenshots/nxe.jpg" />
+> XMB+ is a fork of sLaunch v2.5.2. All the original sLaunch features are still there. This fork adds to the **XMB layout with the PS3 style** and is tuned for it.
 
-
-## Support
-
-If you'd like to support development:
-
-- USDT (TRC20): `TCJ4HMJF3JHQG66khYTj98Em7v74j3cry9`
-- Bitcoin: `bc1qaeypp2m5h74alrmhyu4zvzf3yyf58k6mcw7868`
-- Monero: `45npN9u6zMFE7xMxfszfWBX2jdDdtZaogcGex4s5D7QDNsGPtbXjtjtXpbx9cnxLaKXC1KzGgckN2fMwrYrw5yqPTG2KiPj`
+---
 
 ## Features
 
-* **Theming & Customization:** Supports 5 built-in themes, custom user wallpapers, icon packs, custom fonts, and several UI modes. Includes layout tuning and customizable tile sizes/colors.
-* **Video Wallpapers:** Supports looped, silent `.mp4` video backgrounds utilizing the Switch's native NVDEC hardware decoder.
-* **Interactive Widgets:** Lua-based home screen widgets that can be dragged and repositioned via touch.
-* **Background Audio:** Native support for background music playback (MP3/OGG/FLAC) and custom UI sound effects.
-* **Per-Account Settings:** Fully independent profiles. Two users on the same console can have completely different themes, UI layouts, pinned homebrew, favorites, and hidden entries.
-* **USB File Transfer (MTP):** Connect to a PC via USB while the menu is open to directly copy files to/from the SD card. Disconnects automatically when launching a game or app.
-* **Content Filtering:** Opt-in adult and extreme-violence filter for downloaded game covers and news updates based on ratings (ESRB/PEGI/USK) and Steam tags.
-* **System Localization:** Fully translatable UI using custom `.txt` files. Automatically reads the console's shared font for native CJK (Chinese, Japanese, Korean) rendering, with an included Noto Sans CJK font for fallback.
-* **Diagnostic Logging:** Writes detailed boot, ECS, and daemon logs directly to the SD card to troubleshoot bring-up issues without a debugger.
+### HOME menu (XMB, PS3 style)
+- **Animated intro.** Category icons drop in one by one from left to right, then the entries roll in like a wheel. The intro replays every time the menu comes up: boot, wake, or back from an app.
+- **Smooth navigation.**
+  - L / R and Left / Right switch categories and wrap around.
+  - Lists wrap top ↔ bottom with a glide instead of a snap.
+  - Entries roll in on every column change.
+  - The right stick navigates too.
+- **Apps column** next to Games. YouTube, Discord and any homebrew shortcut tagged `Apps` go here, with the most recently opened one on top.
+- **Column order:** Games · Apps · Homebrew · Media · Network · User · Settings. RetroArch playlist columns are hidden.
+- **12-hour clock** and a month/day date everywhere. The lock screen reads like *"Monday, November 30"*.
+- **Live weather** (°F) under the clock on HOME and on the lock screen.
+  - Your location comes from your IP, cached for a day. Forecast from [Open-Meteo](https://open-meteo.com), with no API key, refreshed every 15 minutes.
+  - Smooth vector icons: sun, moon, clouds, rain, drizzle, thunder, snow, fog, wind.
+- **Welcome screen** with your nickname and a startup jingle, on boot and after waking.
+- **Launch / close / return animations:**
+  - Launching a game: a bounce, then a fade.
+  - Closing a game: an ease to black and back.
+  - Pressing HOME in a game: the game's last frame shrinks and melts into the menu.
+- **Options (X)** slides down from the top, with a gliding highlight. Touch works.
+- **Discord**: HOME on Discord goes home. Opening Discord while a game runs asks to close the game first.
 
-## Build Instructions
+### Quick Settings panel (hold **R** on any screen, including the lock screen)
+- Slides in from the right. Black and white, Roboto font, every element aligned on a shared grid.
+- **Status card:** battery and a temperature sensor (System / CPU / GPU / Memory / Board / Battery), each rated *Optimal / Warm / Hot*. Change the sensor with Left/Right, A or a tap.
+- **System Music card:** track name, previous / play-pause / next, repeat (all / one), shuffle, and a progress bar with times.
+- **Sliders:** Main Volume (the real console volume, same as the volume buttons), Music, Sound Effects, Brightness. Press A on a slider to reset it.
+- **Switches:** Airplane Mode, Wi-Fi, Bluetooth.
+- **Power row:** Sleep, Restart, Power Off, Hekate.
+  - Mariko consoles get a plain reboot, which lands in Hekate through the modchip.
+  - Erista consoles get a payload reboot.
+- Gliding focus ring, full touch support (tap, drag a slider, tap outside to close), and navigation sounds.
+- If [Horizon-OC](https://github.com/Horizon-OC/Horizon-OC) is installed, it briefly raises the clocks while the panel slides, so the slide stays at 60 fps. Without it, the panel still works.
 
-1. **Install devkitPro and Dependencies:**
-On Linux/WSL2, import the devkitPro keys and install the necessary Switch libraries:
+### In-game Quick Settings (optional, `extras/`)
+- The same panel as a Tesla overlay, over any game or app. Open it by **holding R3** (the right stick button) for about 0.3 s.
+- It controls the HOME menu's music (`music.txt`) and sound-effect volume, so both panels stay in sync.
+- It needs [Ultrahand Overlay](https://github.com/ppkantorski/Ultrahand-Overlay) 2.6.0 with the small trigger patch in `extras/ultrahand/`.
 
-```bash
-sudo pacman-key --recv-keys BC26F752D25B92CE272E0F44F7FD5492264BB9D0 --keyserver keyserver.ubuntu.com
-sudo pacman-key --lsign-key BC26F752D25B92CE272E0F44F7FD5492264BB9D0
-sudo pacman -U https://pkg.devkitpro.org/devkitpro-keyring.pkg.tar.xz
+---
 
-```
+## Install (prebuilt)
 
-Ensure `dkp-libs` and `dkp-linux` are added to your `/etc/pacman.conf`, then install:
+**You need:** a modded Switch running Atmosphère 1.12.x and **sLaunch v2.5.2 already installed** ([sLaunch releases](https://github.com/etonedemid/slaunch/releases)).
 
-```bash
-sudo pacman -Sy switch-dev switch-sdl2 switch-sdl2_ttf switch-sdl2_image switch-sdl2_mixer switch-curl switch-mbedtls
+1. Download `slaunch-xmb-plus-<version>.zip` from [Releases](../../releases).
+2. Copy its contents to the root of your SD card. It contains:
+   - `qlaunch-ext/menus/menu.dnro` (the XMB+ menu)
+   - `slaunch/fonts/qs/Roboto-Regular.ttf`, `Roboto-Medium.ttf` (the panel font)
+3. **Back up** your old `qlaunch-ext/menus/menu.dnro` first if you want to switch back.
+4. In sLaunch, set the layout to **XMB** and turn on **PS3 style**.
+5. **Fully restart** the console. The menu is cached in memory until a restart.
 
-```
+For the Apps column with homebrew shortcuts, see [docs/INSTALL.md](docs/INSTALL.md).
 
-*(Note: Using SDL2_image 2.8 and SDL2_mixer 2.8 instead of devkitPro's default 2.0.4 is recommended to prevent JPEG decoding crashes).*
+Full guide: [docs/INSTALL.md](docs/INSTALL.md) · Building from source: [docs/BUILDING.md](docs/BUILDING.md) · What changed: [CHANGELOG.md](CHANGELOG.md)
 
+---
 
-2. **Configure Environment Variables:**
-Export the required devkitPro paths so the Makefiles can locate the compiler:
-
-```bash
-export DEVKITPRO=/opt/devkitpro
-export DEVKITA64=$DEVKITPRO/devkitA64
-export PATH=$DEVKITA64/bin:$PATH
-
-```
-
-
-3. **Build libnx master and libstratosphere:**
-Atmosphere 1.12.0 (the release that supports firmware 23.0.x) needs a newer libnx than the packaged 4.12.0, so libnx master is built into a folder of its own for the daemon; the menu keeps the packaged libnx. Built against older libraries, the daemon does not start on 23.0.x.
-
-```bash
-git clone --depth 50 https://github.com/switchbrew/libnx ~/libnx-master
-make -C ~/libnx-master/nx -j$(nproc)
-make -C ~/libnx-master/nx install DESTDIR=$HOME/libnx-master-install
-export SL_LIBNX=$HOME/libnx-master-install/opt/devkitpro/libnx
-
-git clone --depth=1 --branch 1.12.0 https://github.com/Atmosphere-NX/Atmosphere /opt/atmosphere
-make -C /opt/atmosphere/libraries/libstratosphere -j$(nproc) LIBNX=$SL_LIBNX
-
-mkdir -p $DEVKITPRO/AtmosphereLibs/include $DEVKITPRO/AtmosphereLibs/lib
-cp -r /opt/atmosphere/libraries/libstratosphere/include/. $DEVKITPRO/AtmosphereLibs/include/
-cp -r /opt/atmosphere/libraries/libvapours/include/.      $DEVKITPRO/AtmosphereLibs/include/
-find /opt/atmosphere/libraries/libstratosphere -name '*.a' -exec cp {} $DEVKITPRO/AtmosphereLibs/lib/ \;
-```
-
-The daemon's Makefile looks for that libnx in `~/Desktop/Projects/switch/libnx-master-install` by default; point it elsewhere with `make LIBNX=$SL_LIBNX`.
-
-
-4. **Build sLaunch:**
-Run `make` in the sLaunch root directory. This compiles the daemon, applet, and bundles all assets into the `SdOut/` folder.
-
-* Use `make package` to create a deployable zip file.
-* Individual targets available: `make ssystem`, `make smenu`, `make sinstaller`, `make hbloader`, `make assets`.
-
+## Uninstall
+Put your original `menu.dnro` back (or reinstall sLaunch v2.5.2) and restart.
 
 ## Credits
+- **[sLaunch](https://github.com/etonedemid/slaunch)** by etonedemid. This project is a fork of it (GPLv3).
+- **[uLaunch](https://github.com/XorTroll/uLaunch)** by XorTroll & contributors, which sLaunch is based on (GPLv2).
+- **[qlaunch-ext](https://github.com/Horizon-OC/qlaunch-ext)**, the loader the menu runs in.
+- **switch-quick-settings** by VelizarSeleznev, the base of the in-game overlay (GPLv2).
+- **[Ultrahand Overlay](https://github.com/ppkantorski/Ultrahand-Overlay)** by ppkantorski.
+- **Roboto** (Apache 2.0) and Roboto Flex / Material Symbols (OFL / Apache 2.0) fonts by Google.
+- Weather data by [Open-Meteo](https://open-meteo.com). Location by ipinfo.io / ip-api.com.
 
-* **uLaunch (Xortroll & contributors):** Architecture, applet/daemon model, ECS content-serving, and NPDMs (GPLv2).
-* **nx-hbloader (switchbrew):** Foundation for the bundled homebrew loader fork (ISC).
-* **Atmosphere (haze):** USB file transfer protocol (GPLv2).
-* **MeepCat55:** Creator of the bundled `Minimal` icon pack.
-* **Xelu:** Free Controller and Key Prompts used for UI buttons (CC0).
-* **averne / FFmpeg (nvtegra branch) & SwitchWave:** NVDEC hardware-acceleration backend used for video wallpaper decoding (GPLv2+).
+## License
+GPLv3, same as sLaunch. See [LICENSE](LICENSE) and [THIRDPARTY.md](THIRDPARTY.md). The in-game overlay in `extras/quick-settings-overlay` stays under its own GPLv2 license.
+
+*Not affiliated with Nintendo or Sony. Use at your own risk.*

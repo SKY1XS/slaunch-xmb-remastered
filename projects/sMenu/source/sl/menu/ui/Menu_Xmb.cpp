@@ -118,7 +118,11 @@ namespace sl::menu::ui {
             // and is dropped. It stays in m_items for the other layouts, where
             // it is still their only route to the browser.
             if (m_items[i].kind == ItemKind::HomebrewMenu) continue;
-            const std::string &cat = m_items[i].category;
+            static const std::string kAppsCat = "Apps";
+            const MenuItem &mi_ = m_items[i];
+            const std::string &cat = (mi_.category.empty() &&
+                (mi_.kind == ItemKind::Discord ||
+                 (mi_.kind == ItemKind::Game && mi_.app_id == 0x01003A400C3DA000ULL))) ? kAppsCat : mi_.category;
             if (!cat.empty()) {
                 auto it = std::find_if(cats.begin(), cats.end(),
                                        [&](const auto &c){ return c.first == cat; });
@@ -205,6 +209,32 @@ namespace sl::menu::ui {
         // toggled, the full app list replacing the cached one, ...). m_cursor is
         // deliberately not written back here: the other layouts share it, and a
         // rebuild must not move their selection.
+        // Column order, left to right: Games, Apps, Homebrew, Media, Network, User, Settings.
+        if (m_ui_mode == UiMode::XMB && m_search.empty()) {
+            auto rank = [](const XmbColumn &c) {
+                if (!c.label.empty()) return c.label == "Apps" ? 1 : 2;
+                switch (c.cat) {
+                    case XmbCat::Game:     return 0;
+                    case XmbCat::Homebrew: return 3;
+                    case XmbCat::Media:    return 4;
+                    case XmbCat::Network:  return 5;
+                    case XmbCat::User:     return 6;
+                    case XmbCat::Settings: return 7;
+                    default:               return 8;
+                }
+            };
+            std::stable_sort(m_xmb_cols.begin(), m_xmb_cols.end(),
+                             [&](const XmbColumn &a, const XmbColumn &b){ return rank(a) < rank(b); });
+        }
+        // Apps: the one opened last goes first.
+        if (!m_apps_recent.empty())
+            for (XmbColumn &col : m_xmb_cols) {
+                if (col.label != "Apps") continue;
+                auto r = std::find_if(col.items.begin(), col.items.end(),
+                                      [&](int i){ return ItemKey(m_items[i]) == m_apps_recent; });
+                if (r != col.items.end()) std::rotate(col.items.begin(), r, r + 1);
+                break;
+            }
         m_xmb_col = -1;
         XmbSyncFromCursor();
         if (m_xmb_col < 0) { m_xmb_col = 0; m_xmb_item = 0; }
@@ -415,18 +445,41 @@ namespace sl::menu::ui {
         // RetroArch tweens every tab between a passive and an active zoom and
         // alpha as the row slides; distance from the anchor stands in for that
         // tween here, which gives the same result without a tween queue.
+        // Opening: the categories pop in one by one, left to right, then the list.
+        float intro_ms = -1.0f;
+        if (m_intro_tick) {
+            intro_ms = (float)((armGetSystemTick() - m_intro_tick) * 1000 / armGetSystemTickFreq());
+            if (intro_ms > 5200.0f) { m_intro_tick = 0; intro_ms = -1.0f; }
+        }
+        auto ease_back = [](float x) {
+            const float c1 = 1.70158f, c3 = c1 + 1.0f, u = x - 1.0f;
+            return 1.0f + c3 * u * u * u + c1 * u * u;
+        };
         for (int c = 0; c < (int)m_xmb_cols.size(); c++) {
             const float d  = (float)c - m_xmb_col_scroll;
             const int   cx = kXmbAnchorX + (int)(d * kXmbSpacingH);
             if (cx < -kXmbIcon || cx > W + kXmbIcon) continue;
 
+            // Opening: each category drops in from above, one after another,
+            // left to right, settling with a small overshoot.
+            float pop = 1.0f, fadeIn = 1.0f, dropY = 0.0f;
+            if (intro_ms >= 0.0f) {
+                const float slot  = std::max(0.0f, (float)(cx + kXmbIcon) / (float)kXmbSpacingH);
+                const float local = std::clamp((intro_ms - 150.0f - slot * 220.0f) / 560.0f, 0.0f, 1.0f);
+                if (local <= 0.0f) continue;
+                // A wheel turning toward you: each icon rolls down from above,
+                // growing from small, and settles with a slight overshoot.
+                fadeIn = std::min(1.0f, local * 1.8f);
+                dropY  = -(1.0f - ease_back(local)) * 110.0f;
+                pop    = 0.45f + 0.55f * std::min(1.0f, local * 1.25f);
+            }
             const float prox = std::max(0.0f, 1.0f - std::abs(d));
             const float zoom = kXmbZoomPassive + (kXmbZoomActive - kXmbZoomPassive) * prox;
-            const int   sz   = (int)(kXmbIcon * zoom);
-            const Uint8 a    = (Uint8)(255.0f * (0.75f + 0.25f * prox));
+            const int   sz   = std::max(1, (int)(kXmbIcon * zoom * pop));
+            const Uint8 a    = (Uint8)(255.0f * (0.75f + 0.25f * prox) * fadeIn);
 
-            if (SDL_Texture *icon = SystemIcon(XmbCatIconKind(m_xmb_cols[c].cat))) {
-                const int ix = cx - sz / 2, iy = tabY - sz / 2;
+            if (SDL_Texture *icon = SystemIcon(m_xmb_cols[c].label.empty() ? XmbCatIconKind(m_xmb_cols[c].cat) : ItemKind::Collection)) {
+                const int ix = cx - sz / 2, iy = tabY - sz / 2 + (int)dropY;
                 if (!m_xmb_ps3) m_gfx->FillRect(ix, iy, sz, sz, IconPlate(t, a));   // the PS3's are bare glyphs
                 m_gfx->DrawImageTinted(icon, ix, iy, sz, sz, IconTint(t, a));
             }
@@ -435,7 +488,7 @@ namespace sl::menu::ui {
                 const std::string &lb = m_xmb_cols[c].label;
                 const std::string  nm = lb.empty() ? XmbCatName(m_xmb_cols[c].cat) : lb;
                 m_gfx->TextCentered(FontSize::Small, cx, tabY + sz / 2 + 4,
-                                    WithAlpha(t.title, (Uint8)(255.0f * prox)),
+                                    WithAlpha(t.title, (Uint8)(255.0f * prox * fadeIn)),
                                     Ellipsize(nm, 2 * kXmbSpacingH - 16, FontSize::Small).c_str());
             }
         }
@@ -444,7 +497,29 @@ namespace sl::menu::ui {
         // The whole column fades out and back while the category row slides, so
         // the two axes never look like two independent lists.
         const float slide = std::min(1.0f, std::abs((float)m_xmb_col - m_xmb_col_scroll));
-        const Uint8 listA = (Uint8)(255.0f * (1.0f - slide));
+        // The entries then pop in one by one, top to bottom: after the
+        // categories when HOME opens, and again whenever another column opens.
+        float listIn = 1.0f, list_ms = 0.0f;
+        bool  listAnim = false;
+        if (intro_ms >= 0.0f) {
+            listAnim = true;
+            list_ms = intro_ms - (150.0f + 220.0f * (float)std::min<int>((int)m_xmb_cols.size(), 8) + 250.0f);
+        } else if (m_xmb_list_tick) {
+            list_ms = (float)((armGetSystemTick() - m_xmb_list_tick) * 1000 / armGetSystemTickFreq());
+            if (list_ms > 2600.0f) m_xmb_list_tick = 0;
+            else listAnim = true;
+        }
+        // Entries roll in the same way, one after another, top to bottom,
+        // each from about a row above its place.
+        auto rowAnim = [&](int k, float &in, float &dy, float &grow) {
+            in = 1.0f; dy = 0.0f; grow = 1.0f;
+            if (!listAnim) return;
+            const float u = std::clamp((list_ms - k * 110.0f) / 420.0f, 0.0f, 1.0f);
+            in   = std::min(1.0f, u * 1.8f);
+            dy   = -(1.0f - (u <= 0.0f ? 0.0f : ease_back(u))) * 70.0f;
+            grow = 0.5f + 0.5f * std::min(1.0f, u * 1.25f);
+        };
+        const Uint8 listA = (Uint8)(255.0f * (1.0f - slide) * listIn);
         if (listA <= 8 || count == 0) {
             DrawStatusHint({ {{"a"}, "Select"}, {{"y"}, "Search"},
                          {{"l","r"}, XmbShoulderHint()}, {{"x"}, "Options"} });
@@ -457,7 +532,9 @@ namespace sl::menu::ui {
 
         for (int i = firstv; i <= lastv; i++) {
             const float d  = (float)i - m_xmb_item_scroll;
-            const int   cy = (int)XmbRowY(d);
+            float rowIn, rowDy, rowGrow;
+            rowAnim(i - firstv, rowIn, rowDy, rowGrow);
+            const int   cy = (int)XmbRowY(d) + (int)rowDy;
             if (cy >= kXmbFadeBotEnd) break;
             const float fade = XmbFade(cy);
             if (fade <= 0.0f) continue;
@@ -466,8 +543,24 @@ namespace sl::menu::ui {
             const float prox = std::max(0.0f, 1.0f - std::abs(d));
             const float zoom = kXmbZoomPassive + (kXmbZoomActive - kXmbZoomPassive) * prox;
             const float al   = kXmbAlphaPassive + (kXmbAlphaActive - kXmbAlphaPassive) * prox;
-            const int   sz   = (int)(kXmbIcon * zoom);
-            const Uint8 a    = (Uint8)(listA * fade * al);
+            // Opening this entry: it presses in, then springs out toward you
+            // while the screen fades (the fade is drawn over everything).
+            float launchScale = 1.0f;
+            if (sel) {
+                const float lt = LaunchAnimT();
+                if (lt >= 0.0f) {
+                    if (lt < kLaunchDipEnd) {
+                        launchScale = 1.0f - (1.0f - kLaunchDip) * (lt / kLaunchDipEnd);
+                    } else {
+                        const float u = (lt - kLaunchDipEnd) / (1.0f - kLaunchDipEnd);
+                        const float e = 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
+                        launchScale = kLaunchDip + (kLaunchPeak - kLaunchDip) * e;
+                    }
+                }
+            }
+            const int   sz   = std::max(1, (int)(kXmbIcon * zoom * rowGrow * launchScale));
+            const Uint8 a    = (Uint8)(listA * fade * al * rowIn);
+            if (a == 0) continue;
 
             DrawXmbIcon(m_items[col.items[i]], kXmbAnchorX, cy, sz, a);
 
@@ -502,8 +595,10 @@ namespace sl::menu::ui {
             if (!info.empty()) info += "   ";
             info += T("Update available");
         }
-        TextOnline(FontSize::Small, textX, selY + m_gfx->LineHeight(FontSize::Normal) / 2 + 6,
-                   WithAlpha(t.dim, listA), Ellipsize(info, W - 120 - textX, FontSize::Small), sel);
+        float selIn, selDy, selGrow;
+        rowAnim(m_xmb_item - firstv, selIn, selDy, selGrow);
+        TextOnline(FontSize::Small, textX, selY + (int)selDy + m_gfx->LineHeight(FontSize::Normal) / 2 + 6,
+                   WithAlpha(t.dim, (Uint8)(listA * selIn)), Ellipsize(info, W - 120 - textX, FontSize::Small), sel);
 
         // Position within the category, bottom right, as RetroArch places its
         // entry index.
