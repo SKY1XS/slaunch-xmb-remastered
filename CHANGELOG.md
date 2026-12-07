@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.1.0 (2026-12-07)
+Now based on **sLaunch v2.5.3** (build 34).
+
+### From sLaunch v2.5.3
+- Games no longer crash the console's audio (2162-0002) while the menu is in the background.
+- No more freeze after closing a game with a big library.
+- Homebrew can be renamed (X > Rename) and given custom icons.
+- Restart, Power Off and Hekate close the running game first, so they never hang with a game open.
+- Plus the rest of the [v2.5.3 changes](https://github.com/etonedemid/slaunch/releases/tag/v2.5.3).
+
+### XMB Remastered
+- Every XMB Remastered feature carried over unchanged.
+- Restart / Power Off keep the non-blocking request, combined with v2.5.3's close-the-game-first step.
+- Fixed: after pressing HOME in a game, the cursor could jump to a different game when the list refreshed. It now stays on the same entry.
+
+### Extras
+- Ultrahand hold-R3 trigger updated to **Ultrahand 2.6.5**.
+
 ## v1.0.0 (2026-11-30)
 First public release, based on sLaunch v2.5.2. It's the 32nd build of the menu; see *Development history* below.
 
@@ -39,3 +57,4 @@ First public release, based on sLaunch v2.5.2. It's the 32nd build of the menu; 
 | 12–19 | Nov 29 | Ease slide, gliding list wrap, launch bounce + fade, Discord flow, music/SFX defaults, cards-first drawing, persisted volume |
 | 20–24 | Nov 29 | Gliding focus rings, Options slide-down + touch, close-app fade, crash fix (volume), panel pre-warm (no first-open stall), clock boost while sliding |
 | 25–32 | Nov 29–30 | Close-fade timing, weather/Horizon-OC stability fixes, HOME-from-game crossfade from the game's last frame |
+| 33–34 | Dec 7 | Rebased on sLaunch v2.5.3; Ultrahand 2.6.5; cursor kept on the same entry after a list refresh |

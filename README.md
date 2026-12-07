@@ -1,6 +1,6 @@
 # sLaunch XMB Remastered
 
-![version](https://img.shields.io/badge/version-1.0.0-white) ![based on](https://img.shields.io/badge/based%20on-sLaunch%202.5.2-lightgrey) ![layout](https://img.shields.io/badge/layout-XMB%20%2F%20PS3-white) ![license](https://img.shields.io/badge/license-GPLv3-lightgrey)
+![version](https://img.shields.io/badge/version-1.1.0-white) ![based on](https://img.shields.io/badge/based%20on-sLaunch%202.5.3-lightgrey) ![layout](https://img.shields.io/badge/layout-XMB%20%2F%20PS3-white) ![license](https://img.shields.io/badge/license-GPLv3-lightgrey)
 
 **A PS3-style XMB HOME menu for modded Nintendo Switch consoles.** It adds a Quick Settings panel, live weather, smooth animations and an Apps column, and there's a matching in-game Quick Settings overlay.
 
@@ -31,13 +31,13 @@ Or browse the files ready to copy: [`sdcard/`](sdcard) (menu) and [`sdcard-extra
 | Package | Version | Link |
 |---|---|---|
 | Atmosphère (custom firmware) | 1.12.x | [Atmosphere-NX/Atmosphere](https://github.com/Atmosphere-NX/Atmosphere/releases) |
-| sLaunch (the base this runs on) | **v2.5.2** | [etonedemid/slaunch](https://github.com/etonedemid/slaunch/releases/tag/v2.5.2) |
+| sLaunch (the base this runs on) | **v2.5.3** | [etonedemid/slaunch](https://github.com/etonedemid/slaunch/releases/tag/v2.5.3) |
 | *Optional:* Horizon-OC (extra temperature sensors, smoother panel) | 2.6.x | [Horizon-OC](https://github.com/Horizon-OC/Horizon-OC/releases) |
 | *Optional, Complete package:* nx-ovlloader | 2.0.x | [ppkantorski/nx-ovlloader](https://github.com/ppkantorski/nx-ovlloader/releases) |
 
 ## ⚡ Easy install
 
-1. Install Atmosphère and **sLaunch v2.5.2** (above) and boot into CFW once.
+1. Install Atmosphère and **sLaunch v2.5.3** (above) and boot into CFW once.
 2. Download a package from the table.
 3. Put the SD card in your computer (or use Hekate → Tools → USB Tools → SD Card).
 4. **Unzip it to the root of the SD card** and let it merge and overwrite.
@@ -59,7 +59,7 @@ SD card root
 └── switch/                      ← Complete package only
     └── .overlays/
         ├── quick-settings.ovl   ← in-game Quick Settings (hold R3)
-        └── ovlmenu.ovl          ← Ultrahand 2.6.0 + R3 trigger (back up yours!)
+        └── ovlmenu.ovl          ← Ultrahand 2.6.5 + R3 trigger (back up yours!)
 ```
 Optional: `sdcard/slaunch/config-examples/shortcuts.example.txt` shows how to add homebrew to the **Apps** column ([guide](docs/INSTALL.md#2-apps-column-optional)).
 
@@ -112,7 +112,7 @@ Optional: `sdcard/slaunch/config-examples/shortcuts.example.txt` shows how to ad
 ### In-game Quick Settings (optional, `extras/`)
 - The same panel as a Tesla overlay, over any game or app. Open it by **holding R3** (the right stick button) for about 0.3 s.
 - It controls the HOME menu's music (`music.txt`) and sound-effect volume, so both panels stay in sync.
-- It needs [Ultrahand Overlay](https://github.com/ppkantorski/Ultrahand-Overlay) 2.6.0 with the small trigger patch in `extras/ultrahand/`.
+- It needs [Ultrahand Overlay](https://github.com/ppkantorski/Ultrahand-Overlay) 2.6.5 with the small trigger patch in `extras/ultrahand/`.
 
 ---
 
@@ -124,7 +124,7 @@ Optional: `sdcard/slaunch/config-examples/shortcuts.example.txt` shows how to ad
 > **Drifting sticks (hall/TMR replacements)?** Grab the build with [StickGuard NX](https://github.com/SKY1XS/nx-stickguard) built in. It ignores boot drift and real pushes work straight away.
 
 ## Uninstall
-Put your original `menu.dnro` back (or reinstall sLaunch v2.5.2) and restart.
+Put your original `menu.dnro` back (or reinstall sLaunch v2.5.3) and restart.
 
 ## Credits
 - **[sLaunch](https://github.com/etonedemid/slaunch)** by etonedemid. This project is a fork of it (GPLv3).

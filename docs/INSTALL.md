@@ -2,7 +2,7 @@
 
 ## Requirements
 - A modded Switch with **Atmosphère 1.12.x**.
-- **sLaunch v2.5.2** installed and working (it provides the loader, libraries and assets XMB Remastered runs on).
+- **sLaunch v2.5.3** installed and working (it provides the loader, libraries and assets XMB Remastered runs on).
 - Optional: [Horizon-OC](https://github.com/Horizon-OC/Horizon-OC). The panel uses it for extra temperature sensors and a smoother slide.
 
 ## 1. The menu
@@ -25,7 +25,7 @@ Homebrew opened from the menu runs in **applet mode** (little memory) unless you
 
 ## 3. In-game Quick Settings (optional)
 1. Build or download `quick-settings.ovl` and put it in `sdmc:/switch/.overlays/`.
-2. Install Ultrahand Overlay 2.6.0 **built with** `extras/ultrahand/r3-quick-settings-trigger.patch` (see [BUILDING.md](BUILDING.md)).
+2. Install Ultrahand Overlay 2.6.5 **built with** `extras/ultrahand/r3-quick-settings-trigger.patch` (see [BUILDING.md](BUILDING.md)).
 3. In a game, hold **R3** for about 0.3 s. The panel opens about a second later. It won't open over the HOME menu, which has its own panel on R.
 
 ## Files XMB Remastered creates

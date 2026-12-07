@@ -1,6 +1,6 @@
 # Building sLaunch XMB Remastered
 
-This repo is the sLaunch v2.5.2 tree with the XMB Remastered changes. Only the HOME menu (`projects/sMenu`, built for qlaunch-ext) and `projects/sSystem` (non-blocking power requests) differ from upstream.
+This repo is the sLaunch v2.5.3 tree with the XMB Remastered changes. Only the HOME menu (`projects/sMenu`, built for qlaunch-ext) and `projects/sSystem` (non-blocking power requests) differ from upstream.
 
 ## Toolchain
 - devkitPro (`devkitA64`, `switch-dev`, `switch-curl`, `switch-zlib`, `switch-mbedtls`, `switch-freetype`, `switch-harfbuzz`, `switch-libpng`, `switch-libopus`, `switch-opusfile`, `switch-libogg`, `switch-bzip2`, `switch-cmake`, `switch-pkg-config`) and `uam`.
@@ -39,9 +39,9 @@ It talks to Horizon-OC (`hoc:clk`) through the vendored client in `third_party/h
 
 ## Ultrahand with the R3 trigger (`extras/ultrahand`)
 ```sh
-git clone --branch v2.6.0 --recursive https://github.com/ppkantorski/Ultrahand-Overlay
+git clone --branch v2.6.5 --recursive https://github.com/ppkantorski/Ultrahand-Overlay
 cd Ultrahand-Overlay
 patch -p1 < /path/to/extras/ultrahand/r3-quick-settings-trigger.patch
 make -j8 LIBNX=<libnx at commit 511a041^>/opt/devkitpro/libnx   # -> ovlmenu.ovl
 ```
-Ultrahand 2.6.0 builds against an older libnx (the parent of commit `511a041`). Install `ovlmenu.ovl` to `sdmc:/switch/.overlays/`.
+Ultrahand 2.6.5 builds against an older libnx (the parent of commit `511a041`). Install `ovlmenu.ovl` to `sdmc:/switch/.overlays/`.

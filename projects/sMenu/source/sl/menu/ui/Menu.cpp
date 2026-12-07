@@ -1086,7 +1086,12 @@ namespace sl::menu::ui {
         m_apps = std::move(apps);
         m_play_dirty = true;   // new/removed titles -> re-query their play stats
         m_art_warm_queued = false;   // and warm the art of any new ones
+        // A rescan can reorder the list (recently played first), so the cursor
+        // is kept on the same entry, not on the same index.
+        const std::string keep = (m_cursor >= 0 && m_cursor < (int)m_items.size())
+                                     ? ItemKey(m_items[m_cursor]) : std::string();
         RebuildItems();
+        if (!keep.empty() && (m_suspended == 0 || m_jumped_to_suspended)) SelectByKey(keep);
         // Drop the cursor onto the suspended game so it's one button away. Only
         // mark it done once the jump actually lands - the game may not be in the
         // first (cached) list yet (e.g. a gamecard just inserted), and we want to
