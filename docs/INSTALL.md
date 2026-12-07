@@ -23,6 +23,14 @@ YouTube (the official app) and Discord go into **Apps** automatically. To add ho
 
 Homebrew opened from the menu runs in **applet mode** (little memory) unless you set a homebrew donor: on a fully installed game, open **Options (X) → More → Use as homebrew donor**. Apps like Switify need this.
 
+### Homebrew games in the Games column
+Game ports (Black Ops II, Skate 3 and so on) can sit in **Games** instead of **Homebrew**. List their .nro paths, one per line, in `sdmc:/slaunch/config/hb_games.txt`:
+```
+sdmc:/switch/skate3.nro
+sdmc:/switch/t6game/t6zm.nro
+```
+They move over the next time the menu rebuilds its list (a restart always does it). Lines starting with `#` are ignored.
+
 ## 3. In-game Quick Settings (optional)
 1. Build or download `quick-settings.ovl` and put it in `sdmc:/switch/.overlays/`.
 2. Install Ultrahand Overlay 2.6.5 **built with** `extras/ultrahand/r3-quick-settings-trigger.patch` (see [BUILDING.md](BUILDING.md)).

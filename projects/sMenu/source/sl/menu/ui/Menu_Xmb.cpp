@@ -53,6 +53,25 @@ namespace sl::menu::ui {
             return false;
         }
 
+        // Homebrew filed under Games (game ports): one .nro path per line in
+        // sdmc:/slaunch/config/hb_games.txt. Re-read on every XmbRebuild.
+        std::unordered_set<std::string> g_hb_games;
+        void LoadHbGames() {
+            g_hb_games.clear();
+            FILE *fp = fopen("sdmc:/slaunch/config/hb_games.txt", "r");
+            if (!fp) return;
+            char line[FS_MAX_PATH + 8];
+            while (fgets(line, sizeof(line), fp)) {
+                std::string l(line);
+                while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' ')) l.pop_back();
+                if (!l.empty() && l[0] != '#') g_hb_games.insert(l);
+            }
+            fclose(fp);
+        }
+        bool IsGameHomebrew(const MenuItem &it) {
+            return it.category.empty() && g_hb_games.count(it.hb_path) != 0;
+        }
+
     } // namespace
 
     // Which column an entry belongs to. The six columns mirror the PSP's own
@@ -63,7 +82,8 @@ namespace sl::menu::ui {
             case ItemKind::Game:
             case ItemKind::RandomGame:
             case ItemKind::Collection:   return XmbCat::Game;
-            case ItemKind::Homebrew:     return IsNetHomebrew(it) ? XmbCat::Network
+            case ItemKind::Homebrew:     return IsGameHomebrew(it) ? XmbCat::Game
+                                              : IsNetHomebrew(it) ? XmbCat::Network
                                                                   : XmbCat::Homebrew;
             case ItemKind::HomebrewMenu:
             case ItemKind::FileManager:  return XmbCat::Homebrew;
@@ -103,6 +123,7 @@ namespace sl::menu::ui {
     // work is only ever "walk the visible slice of one column".
     void Menu::XmbRebuild() {
         m_xmb_cols.clear();
+        LoadHbGames();
         // NXE's library entry is made here, so one from an earlier pass goes first.
         while (!m_items.empty() && (m_items.back().kind == ItemKind::GameLibrary ||
                                     m_items.back().kind == ItemKind::VideoLibrary)) m_items.pop_back();

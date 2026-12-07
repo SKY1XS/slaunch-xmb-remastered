@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Homebrew game ports listed in `sdmc:/slaunch/config/hb_games.txt` show in the **Games** column instead of **Homebrew** (see docs/INSTALL.md).
+
 ## v1.1.0 (2026-12-07)
 Now based on **sLaunch v2.5.3** (build 34).
 
