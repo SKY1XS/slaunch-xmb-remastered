@@ -396,8 +396,6 @@ Result QextCommand(SystemMessage msg, const void *payload, size_t) {
         case SystemMessage::OpenWebBrowser:
             g_Heavy = Heavy::Web;
             return 0;
-        case SystemMessage::OpenSystemSettings:
-            return la::Start(AppletId_LibraryAppletSet, 1);
         case SystemMessage::OpenHomebrewMenu:
             return OpenHomebrewApplet(nullptr, nullptr);
         case SystemMessage::OpenHomebrew: {
@@ -410,10 +408,21 @@ Result QextCommand(SystemMessage msg, const void *payload, size_t) {
         }
         case SystemMessage::OpenPowerMenu:
         case SystemMessage::PowerSleep:    return qext_sleep();
-        case SystemMessage::PowerReboot:   pwr::Reboot();   return 0;
-        case SystemMessage::PowerShutdown: pwr::Shutdown(); return 0;
+        // The game goes first, as sSystem does it: with one still running, the
+        // power sequence waited on it while pwr:: held this thread, the loader's
+        // only one, so nothing answered again (issue #32). These come back only
+        // if the request failed.
+        case SystemMessage::PowerReboot:
+            qext_terminate_game();
+            pwr::Reboot();   // returns at once (see pwr::RequestTransition)
+            return 0;
+        case SystemMessage::PowerShutdown:
+            qext_terminate_game();
+            pwr::Shutdown();
+            return 0;
         case SystemMessage::RebootToPayload: {
             auto *p = static_cast<const PayloadReboot *>(payload);
+            qext_terminate_game();
             const pwr::PayloadResult r = pwr::RebootToPayload(p->payload_path);
             if (r != pwr::PayloadResult::Ok) Fail(pwr::PayloadResultText(r));
             return 0;
