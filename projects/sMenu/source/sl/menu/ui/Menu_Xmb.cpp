@@ -55,18 +55,27 @@ namespace sl::menu::ui {
 
         // Homebrew filed under Games (game ports): one .nro path per line in
         // sdmc:/slaunch/config/hb_games.txt. Re-read on every XmbRebuild.
-        std::unordered_set<std::string> g_hb_games;
-        void LoadHbGames() {
-            g_hb_games.clear();
-            FILE *fp = fopen("sdmc:/slaunch/config/hb_games.txt", "r");
+        // Homebrew to leave out of the XMB entirely (a port that has its own
+        // forwarder in Games): same format, sdmc:/slaunch/config/hb_hidden.txt.
+        std::unordered_set<std::string> g_hb_games, g_hb_hidden;
+        void LoadPathList(const char *path, std::unordered_set<std::string> &out) {
+            out.clear();
+            FILE *fp = fopen(path, "r");
             if (!fp) return;
             char line[FS_MAX_PATH + 8];
             while (fgets(line, sizeof(line), fp)) {
                 std::string l(line);
                 while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' ')) l.pop_back();
-                if (!l.empty() && l[0] != '#') g_hb_games.insert(l);
+                if (!l.empty() && l[0] != '#') out.insert(l);
             }
             fclose(fp);
+        }
+        void LoadHbGames() {
+            LoadPathList("sdmc:/slaunch/config/hb_games.txt", g_hb_games);
+            LoadPathList("sdmc:/slaunch/config/hb_hidden.txt", g_hb_hidden);
+        }
+        bool IsHiddenHomebrew(const MenuItem &it) {
+            return it.kind == ItemKind::Homebrew && it.category.empty() && g_hb_hidden.count(it.hb_path) != 0;
         }
         bool IsGameHomebrew(const MenuItem &it) {
             return it.category.empty() && g_hb_games.count(it.hb_path) != 0;
@@ -139,6 +148,7 @@ namespace sl::menu::ui {
             // and is dropped. It stays in m_items for the other layouts, where
             // it is still their only route to the browser.
             if (m_items[i].kind == ItemKind::HomebrewMenu) continue;
+            if (IsHiddenHomebrew(m_items[i])) continue;
             static const std::string kAppsCat = "Apps";
             const MenuItem &mi_ = m_items[i];
             const std::string &cat = (mi_.category.empty() &&

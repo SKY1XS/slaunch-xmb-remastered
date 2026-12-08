@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Homebrew game ports listed in `sdmc:/slaunch/config/hb_games.txt` show in the **Games** column instead of **Homebrew** (see docs/INSTALL.md).
+- Homebrew listed in `sdmc:/slaunch/config/hb_hidden.txt` is left out of the XMB (for ports that have their own forwarder).
 
 ## v1.1.0 (2026-12-07)
 Now based on **sLaunch v2.5.3** (build 34).
