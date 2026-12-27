@@ -2,7 +2,7 @@
 
 ## Requirements
 - A modded Switch with **Atmosphère 1.12.x**.
-- **sLaunch v2.5.3** installed and working (it provides the loader, libraries and assets XMB Remastered runs on).
+- **sLaunch v2.6.0** installed and working (it provides the loader, libraries and assets XMB Remastered runs on).
 - Optional: [Horizon-OC](https://github.com/Horizon-OC/Horizon-OC). The panel uses it for extra temperature sensors and a smoother slide.
 
 ## 1. The menu

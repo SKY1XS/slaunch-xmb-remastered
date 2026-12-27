@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## v1.2.0 (2026-12-26)
+Now based on **sLaunch v2.6.0** (build 37).
+
+### From sLaunch v2.6.0
+- Moving from uLaunch, CardsNX or HomeNX: sLaunch offers to bring over your folders, order, names, hidden games, homebrew, icons, covers and wallpapers (Theming > Bring over a setup).
+- The installer lists and removes what would put another menu back over sLaunch.
+- Bluetooth, Music, Network and Themes show their icons in every layout.
+- Plus the rest of the [v2.6.0 changes](https://github.com/etonedemid/slaunch/releases/tag/v2.6.0).
+
+### XMB Remastered
+- Every XMB Remastered feature carried over unchanged, including the HOME-from-game crossfade alongside v2.6.0's new HOME handling.
 - Homebrew game ports listed in `sdmc:/slaunch/config/hb_games.txt` show in the **Games** column instead of **Homebrew** (see docs/INSTALL.md).
 - Homebrew listed in `sdmc:/slaunch/config/hb_hidden.txt` is left out of the XMB (for ports that have their own forwarder).
 
@@ -62,3 +72,5 @@ First public release, based on sLaunch v2.5.2. It's the 32nd build of the menu; 
 | 20–24 | Nov 29 | Gliding focus rings, Options slide-down + touch, close-app fade, crash fix (volume), panel pre-warm (no first-open stall), clock boost while sliding |
 | 25–32 | Nov 29–30 | Close-fade timing, weather/Horizon-OC stability fixes, HOME-from-game crossfade from the game's last frame |
 | 33–34 | Dec 7 | Rebased on sLaunch v2.5.3; Ultrahand 2.6.5; cursor kept on the same entry after a list refresh |
+| 35–36 | Dec 7 | hb_games.txt (ports in the Games column) and hb_hidden.txt (hide homebrew) |
+| 37 | Dec 26 | Rebased on sLaunch v2.6.0 |
