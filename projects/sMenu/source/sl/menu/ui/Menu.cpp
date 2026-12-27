@@ -735,7 +735,7 @@ namespace sl::menu::ui {
         XmbRebuild();   // regroup the cross-media bar for the new list
         FlowRebuild();  // ...and the coverflow's games-only row
     }
-    // ---- Favourites + sorting ----------------------------------------------
+    // Favourites + sorting
     bool Menu::IsFavourite(u64 app_id) const {
         return std::find(m_favourites.begin(), m_favourites.end(), app_id) != m_favourites.end();
     }
@@ -1071,7 +1071,7 @@ namespace sl::menu::ui {
     }
     void Menu::SetSuspendedApp(u64 app_id) { m_suspended = app_id; }
     void Menu::ClearSuspendedApp()          { m_suspended = 0; }
-    // ---- Settings (text alignment) + custom names --------------------------
+    // Settings (text alignment) + custom names
     void Menu::LoadSettings() {
         FILE *fp = fopen(GetUserConfigPath("settings.txt").c_str(), "r");
         if (!fp) return;
@@ -1331,7 +1331,7 @@ namespace sl::menu::ui {
         m_status_secs = 3;
     }
 
-    // ---- Per-user config paths ---------------------------------------------
+    // Per-user config paths
     // Thin wrappers over sl::menu::cfg so the ten or so call sites in the menu
     // read the same as they always did. The account is chosen once, in main,
     // before the first config file is read; see UserCfg.hpp for what is per
@@ -2310,7 +2310,7 @@ namespace sl::menu::ui {
         }
     }
 
-    // ---- Theming submenu ---------------------------------------------------
+    // Theming submenu
     namespace {
         constexpr const char *kUpdateSeen = "sdmc:/slaunch/config/update_seen";
         // The release the home screen last told about.
@@ -2549,7 +2549,7 @@ namespace sl::menu::ui {
         m_welcome_msg   = (int)(randomGet64() % kWelcomeMsgN);
     }
 
-    // ---- system entry visibility -------------------------------------------
+    // system entry visibility
     // kSysEntries / kSysEntryN live near the top of the file (the touch code
     // needs the row count).
     void Menu::StartLaunchAnim(Action a, u64 app_id) {
@@ -3179,7 +3179,7 @@ namespace sl::menu::ui {
         }
     }
 
-    // ---- Momentum, shared by every layout -----------------------------------
+    // Momentum, shared by every layout
     // Whichever scroll value the current layout actually moves, and how far it
     // may travel. Each layout keeps its own, which is why this exists: without
     // it the fling would have to be written out once per mode.
@@ -3457,6 +3457,14 @@ namespace sl::menu::ui {
         else if (g_phase_done && m_crash_checked && !m_sysmod_checked && m_screen == Screen::Main &&
                  m_dialog == Dialog::None && !m_options_open)
             CheckSysmoduleNotice();
+        // Then, once, the offer to bring a setup over from the HOME menu before.
+        else if (g_phase_done && m_sysmod_checked && !m_import_checked && m_screen == Screen::Main &&
+                 m_dialog == Dialog::None && !m_options_open)
+            CheckImport();
+        // An import the user said yes to: one frame shows that it is under way
+        // (it copies pictures, which takes a moment), then it runs.
+        if (m_import_step == 1)      m_import_step = 2;
+        else if (m_import_step == 2) RunImport();
         // Warm the art cache once the menu has had a few seconds to itself.
         if (g_phase_done && !m_art_warm_queued && g_frame1_tick != 0 &&
             (armGetSystemTick() - g_frame1_tick) > armGetSystemTickFreq() * 3)
@@ -3850,6 +3858,9 @@ namespace sl::menu::ui {
         const char *file = nullptr;
         switch (kind) {
             case ItemKind::Theming:      file = "theming";      break;
+            // The theme list (Metro's Themes tile) wears the same palette, as
+            // the NXE and Blades skins draw it.
+            case ItemKind::Themes:       file = "theming";      break;
             case ItemKind::RandomGame:   file = "random";       break;
             // Games themselves always draw their own title icon, so this is only
             // ever reached for the XMB Game category header. It used to borrow
@@ -3897,6 +3908,14 @@ namespace sl::menu::ui {
             if (!tex) {
                 char path[64];
                 snprintf(path, sizeof(path), "sdmc:/slaunch/icons/%s.png", file);
+                tex = m_gfx->LoadGlyph(path, 0, 0);
+            }
+            // The built-in set has no music, media, wifi or bluetooth glyph, so
+            // those entries drew empty (Metro's Bluetooth and Music tiles among
+            // them). The bundled Minimal pack ships all four.
+            if (!tex) {
+                char path[96];
+                snprintf(path, sizeof(path), "sdmc:/slaunch/icon_packs/Minimal/%s.png", file);
                 tex = m_gfx->LoadGlyph(path, 0, 0);
             }
         }

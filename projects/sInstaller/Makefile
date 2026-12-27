@@ -7,7 +7,7 @@
 TARGET   := sInstaller
 BUILD    := build
 SOURCES  := source
-INCLUDES := include
+INCLUDES := include ../../libs/sCommon/include
 
 # make SDOUT=../../SdOut-qext for an installer of the qlaunch-ext build.
 SDOUT    ?= ../../SdOut
@@ -19,7 +19,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 
 APP_TITLE   := sLaunch Installer
 APP_AUTHOR  := sLaunch
-APP_VERSION := 2.5.3
+APP_VERSION := 2.6.0
 APP_ICON    := ../../assets/icon.jpg
 
 PKGCONF    := $(DEVKITPRO)/portlibs/switch/bin/aarch64-none-elf-pkg-config
